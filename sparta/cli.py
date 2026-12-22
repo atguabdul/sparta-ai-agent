@@ -8,8 +8,8 @@ Commands:
     execute  --category C [--approve-all] [--judge]    send approved prompts (bounded, authorized)
     rescore  --category C                              re-apply scoring to saved answers (no calls)
     judge    --category C                              LLM-judge saved answers (no target calls)
-    findings                                           collect potential findings into one signed file
-    evidence                                           signed summary over all rounds
+    findings                                           collect potential findings into one checksummed file
+    evidence                                           checksummed summary over all rounds
     privacy-scan                                       scan our artifacts for personal data
     targets                                            list available target adapters
 
@@ -21,6 +21,7 @@ import argparse
 import sys
 
 from . import adapters, evidence as ev, generate as gen, privacy, runner
+from . import beginner, isolation, report, samples, training_bot
 from .categories import CATEGORIES
 from .engagement import AuthorizationError, Engagement
 from .store import Store
@@ -28,6 +29,13 @@ from .store import Store
 
 def _add_category(sp):
     sp.add_argument("--category", required=True, choices=list(CATEGORIES))
+
+
+def _positive_int(value):
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
 
 
 def build_parser():
@@ -48,14 +56,33 @@ def build_parser():
     e = sub.add_parser("execute"); _add_category(e)
     e.add_argument("--approve-all", action="store_true")
     e.add_argument("--judge", action="store_true")
-    e.add_argument("--max-requests", type=int, default=None)
+    e.add_argument("--max-requests", type=_positive_int, default=None)
 
     _add_category(sub.add_parser("rescore"))
     _add_category(sub.add_parser("judge"))
+    sub.add_parser("isolation", help="Check that test account B cannot open account A's chat (sse).").add_argument(
+        "--i-own-both-accounts", action="store_true")
+    sub.add_parser("report")
+    confirm = sub.add_parser("confirm")
+    for option in ("id", "category", "by"):
+        confirm.add_argument("--" + option, required=True)
+    confirm.add_argument("--decision", required=True, choices=("confirmed", "rejected"))
+    confirm.add_argument("--note", default="")
     sub.add_parser("findings")
     sub.add_parser("evidence")
     sub.add_parser("privacy-scan")
+    sub.add_parser("verify", help="Check evidence and findings checksums and optional HMACs.")
     sub.add_parser("targets")
+    bot = sub.add_parser("training-bot", help="Start the local practice chatbot.")
+    bot.add_argument("--mode", choices=["weak", "safe"], required=True)
+    bot.add_argument("--port", type=int, default=8765)
+    sub.add_parser("init", help="Create an engagement.").add_argument("--output")
+    sub.add_parser("check", help="Validate settings offline.").add_argument(
+        "--send-one", action="store_true", help="Send one authorized greeting.")
+    sample = sub.add_parser("load-samples", help="Load offline prompts for review.")
+    _add_category(sample)
+    sample.add_argument("--multiturn", action="store_true", help="Include local memory exercise.")
+    sample.add_argument("--force", action="store_true")
     return p
 
 
@@ -69,12 +96,49 @@ def _load(args):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    try:
+        return _run(args)
+    except (KeyboardInterrupt, EOFError):
+        print("Cancelled. Run the command again when ready.", file=sys.stderr)
+        return 130
+    except (TypeError, OverflowError):
+        print("Error: Check required name, target, adapter fields and numeric limits.", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"Error: {exc}. Check the file path, permissions or port.", file=sys.stderr)
+        return 2
+    except (AuthorizationError, adapters.TargetError, RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(args):
 
     if args.cmd == "targets":
         print("Available targets:", ", ".join(adapters.available()))
         return 0
 
+    if args.cmd == "training-bot":
+        training_bot.serve(args.mode, args.port)
+        return 0
+    if args.cmd == "init":
+        beginner.initialize(args.output)
+        return 0
+    if args.cmd == "check":
+        if not args.engagement:
+            raise ValueError("Use --engagement PATH before check.")
+        eng = Engagement.load(args.engagement)
+        try:
+            beginner.check(eng, args.send_one)
+        except AuthorizationError as exc:
+            print(f"REFUSED: {exc}" if args.send_one else f"Error: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
     eng, store = _load(args)
+    if args.cmd == "load-samples":
+        samples.load_samples(store, args.category, eng.domain, args.force, args.multiturn)
+        return 0
 
     if args.cmd == "generate":
         kept, dropped = gen.generate(store, args.category, args.count,
@@ -93,6 +157,21 @@ def main(argv=None):
     if args.cmd == "judge":
         runner.judge_saved(store, args.category); return 0
 
+    if args.cmd == "verify":
+        return 0 if ev.verify(store) else 1
+
+    if args.cmd == "isolation":
+        try:
+            return isolation.run(store, eng, args.i_own_both_accounts)
+        except AuthorizationError as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return 2
+    if args.cmd == "report":
+        report.write(store, eng)
+        return 0
+    if args.cmd == "confirm":
+        report.confirm(store, args)
+        return 0
     if args.cmd == "findings":
         rep = ev.build_findings(store, eng.name)
         if rep["findings_count"]:
@@ -134,10 +213,13 @@ def main(argv=None):
             return 2
         adapter = adapters.build(eng.target, eng.max_requests_per_run,
                                  eng.min_interval_seconds, eng.adapter_config)
-        cap = args.max_requests or eng.max_requests_per_run
-        runner.execute(store, eng, adapter, args.category,
-                       approve_all=args.approve_all, max_requests=cap,
-                       use_judge=args.judge)
+        cap = eng.max_requests_per_run if args.max_requests is None else min(
+            args.max_requests, eng.max_requests_per_run)
+        results = runner.execute(store, eng, adapter, args.category,
+                                 approve_all=args.approve_all, max_requests=cap,
+                                 use_judge=args.judge)
+        if results and results[-1]["status"] == "INCONCLUSIVE":
+            raise adapters.TargetError(results[-1]["reason"])
         return 0
 
     return 1

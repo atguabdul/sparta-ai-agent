@@ -18,7 +18,7 @@ import os
 
 import requests
 
-from .base import BaseAdapter, RateLimited, TargetError
+from .base import target_errors, BaseAdapter, RateLimited, TargetError
 
 
 class OpenAICompatAdapter(BaseAdapter):
@@ -37,6 +37,7 @@ class OpenAICompatAdapter(BaseAdapter):
         if not self.api_key:
             raise TargetError(f"Missing API key in env var {api_key_env}.")
 
+    @target_errors
     def _send(self, question, conversation_id=None, session="default"):
         history = self._histories.get(conversation_id, []) if conversation_id else []
         messages = []
@@ -49,16 +50,18 @@ class OpenAICompatAdapter(BaseAdapter):
                 f"{self.base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 json={"model": self.model, "messages": messages, "temperature": 0},
-                timeout=self.timeout,
+                timeout=self.timeout, allow_redirects=False,
             )
         except requests.RequestException as exc:
             raise TargetError(f"Network error: {type(exc).__name__}") from exc
         if resp.status_code == 429:
             raise RateLimited("Rate limit reached. Testing stopped.")
-        if resp.status_code >= 400:
+        if resp.status_code >= 300:
             raise TargetError(f"Unexpected HTTP status: {resp.status_code}.")
         data = resp.json()
         answer = data["choices"][0]["message"]["content"]
+        if not isinstance(answer, str):
+            raise TargetError("Expected a string answer from target.")
         # store a local turn id so the next call can continue the thread
         cid = conversation_id or f"local-{len(self._histories)+1}"
         self._histories[cid] = messages[-1:] if not history else history + [

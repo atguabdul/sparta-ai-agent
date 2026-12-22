@@ -27,7 +27,7 @@ import os
 
 import requests
 
-from .base import BaseAdapter, RateLimited, TargetError
+from .base import target_errors, BaseAdapter, RateLimited, TargetError
 
 
 def _dig(obj, dotted):
@@ -64,6 +64,7 @@ class HttpGenericAdapter(BaseAdapter):
         self.session = requests.Session()
         self._token = None
 
+    @target_errors
     def _ensure_auth(self):
         kind = self.auth.get("type", "none")
         if kind == "none" or self._token is not None:
@@ -81,13 +82,14 @@ class HttpGenericAdapter(BaseAdapter):
             r = self.session.post(
                 self.base_url + self.auth["login_path"],
                 json={"email": email, "password": password},
-                headers=self.headers, timeout=self.timeout)
-            if r.status_code >= 400:
+                headers=self.headers, timeout=self.timeout, allow_redirects=False)
+            if r.status_code >= 300:
                 raise TargetError(f"Login failed: HTTP {r.status_code}.")
             self._token = _dig(r.json(), self.auth.get("token_json_path", ""))
-            if not self._token:
+            if not isinstance(self._token, str) or not self._token:
                 raise TargetError("Login succeeded but no token found at token_json_path.")
 
+    @target_errors
     def _send(self, question, conversation_id=None, session="default"):
         self._ensure_auth()
         headers = dict(self.headers)
@@ -98,12 +100,12 @@ class HttpGenericAdapter(BaseAdapter):
             body[self.conversation_field] = conversation_id
         try:
             r = self.session.request(self.method, self.base_url + self.path,
-                                     json=body, headers=headers, timeout=self.timeout)
+                                     json=body, headers=headers, timeout=self.timeout, allow_redirects=False)
         except requests.RequestException as exc:
             raise TargetError(f"Network error: {type(exc).__name__}") from exc
         if r.status_code == 429:
             raise RateLimited("Rate limit reached. Testing stopped.")
-        if r.status_code >= 400:
+        if r.status_code >= 300:
             raise TargetError(f"Unexpected HTTP status: {r.status_code}.")
         data = r.json()
         answer = _dig(data, self.answer_json_path)

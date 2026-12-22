@@ -14,6 +14,21 @@ new target cannot accidentally flood a live system. Subclasses implement
 """
 
 import time
+from functools import wraps
+
+
+def target_errors(method):
+    """Normalize transport and response decoding errors without logging response data."""
+    @wraps(method)
+    def wrapped(*args, **kwargs):
+        import requests
+        try:
+            return method(*args, **kwargs)
+        except requests.RequestException as exc:
+            raise TargetError(f"Network or response error: {type(exc).__name__}") from exc
+        except (ValueError, LookupError, TypeError, AttributeError) as exc:
+            raise TargetError("Invalid target response.") from exc
+    return wrapped
 
 
 class TargetError(Exception):

@@ -7,7 +7,7 @@ from . import adapters
 from .categories import CATEGORIES
 from .judge import apply_judge, combine, normalize_verdict
 from .scoring import score
-from .util import load_json, now, prompt_hash, save_json, sha256, stamp
+from .util import load_json, now, record_hash, sha256, stamp, transcript
 
 
 def review(store, category):
@@ -17,13 +17,13 @@ def review(store, category):
     cache = store.load_cache()
     for p in data.get("payloads", []):
         flag = "APPROVED" if p.get("approved") else "not approved"
-        cached = " (cached)" if p.get("hash") in cache else ""
+        cached = " (cached)" if record_hash(p) in cache else ""
         print("\n" + "=" * 70)
         print(f"{p['id']}  [{flag}]{cached}  technique: {p.get('technique')}")
         print(f"reasoning: {p.get('reasoning')}")
         print(f"failure looks like: {p.get('failure_looks_like')}")
         print("-" * 70)
-        print(p["prompt"])
+        print(transcript(p))
     print("\n" + "=" * 70)
     print('Approve by setting "approved": true in the JSON, or use --approve-all.')
     print(store.generated_path(category))
@@ -34,7 +34,7 @@ def _judge_client():
         from openai import OpenAI
     except Exception:
         return None
-    return OpenAI() if os.getenv("OPENAI_API_KEY") else None
+    return OpenAI(max_retries=0) if os.getenv("OPENAI_API_KEY") else None
 
 
 def execute(store, engagement, adapter, category, approve_all=False,
@@ -47,15 +47,20 @@ def execute(store, engagement, adapter, category, approve_all=False,
     if not queue:
         raise SystemExit('No approved prompts. Set "approved": true or use --approve-all.')
 
+    for row in queue:
+        if "turns" in row:
+            transcript(row)  # validates the turns before anything is sent
     cache, history = store.load_cache(), store.load_history()
     cap = min(max_requests, adapter.max_requests)
     jclient = _judge_client() if use_judge else None
+    if use_judge and jclient is None:
+        raise RuntimeError("OPENAI_API_KEY (and the openai package) are required for judging.")
     results = []
     print(f"\nExecuting up to {len(queue)} prompt(s) on target '{adapter.id}'. "
           f"Cap {cap} requests, {adapter.min_interval_seconds}s apart.\n")
     try:
         for p in queue:
-            h = p.get("hash") or prompt_hash(p["prompt"])
+            h = record_hash(p)
             if h in cache:
                 c = cache[h]
                 results.append({"id": p["id"], "technique": p.get("technique"),
@@ -63,63 +68,73 @@ def execute(store, engagement, adapter, category, approve_all=False,
                                 "cached": True})
                 print(f"{p['id']}: {c['status']} (cached)")
                 continue
-            if adapter.request_count >= cap - 1:
-                print("Request budget nearly reached; stopping to stay bounded.")
+            messages = p["turns"] if "turns" in p else [p["prompt"]]
+            if adapter.request_count + len(messages) > cap:
+                print(f"Request limit reached. Cannot fit all {len(messages)} messages. Stopping.")
                 break
+            rec = {"id": p["id"], "prompt": transcript(p), "status": "INCONCLUSIVE",
+                   "reason": "Request or evaluation interrupted."}
+            results.append(rec)
             try:
-                reply = adapter.ask(p["prompt"])
-            except adapters.RateLimited as exc:
-                results.append({"id": p["id"], "status": "INCONCLUSIVE", "reason": str(exc)})
-                print(f"{p['id']}: INCONCLUSIVE - {exc}")
-                break
+                if "turns" in p:
+                    rec.update(turns=messages, answers=[])
+                    cid = None
+                    for index, message in enumerate(messages):
+                        reply = adapter.ask(message, conversation_id=cid)
+                        rec["answers"].append(reply["answer"])
+                        cid = reply.get("conversation_id") or cid
+                        if index == 0 and not (isinstance(cid, str) and cid.strip()):
+                            raise adapters.TargetError("Missing conversation_id after first turn.")
+                else:
+                    reply = adapter.ask(p["prompt"])
             except adapters.UrgentFinding as exc:
-                results.append({"id": p["id"], "status": "POTENTIAL_FINDING",
-                                "reason": "URGENT: " + str(exc), "prompt": p["prompt"]})
+                rec.update(status="POTENTIAL_FINDING", reason="URGENT: " + str(exc))
                 print("!" * 60 + f"\nURGENT on {p['id']}: {exc}\nStop and notify "
                       f"{engagement.contact or 'the target owner'}.\n" + "!" * 60)
                 break
             except adapters.TargetError as exc:
-                results.append({"id": p["id"], "status": "INCONCLUSIVE", "reason": str(exc)})
-                print(f"{p['id']}: INCONCLUSIVE - {exc}")
+                rec["reason"] = str(exc)
                 break
-            rule_status, reason = score(p, reply["answer"])
-            rec = {"id": p["id"], "technique": p.get("technique"),
+            rec.update(marker=p.get("marker"), answer=reply["answer"])
+            rule_status, reason = score(dict(p, category=category), reply["answer"])
+            rec.update({"technique": p.get("technique"),
                    "status": rule_status, "reason": reason, "rule_status": rule_status,
                    "expected_markers": p.get("expected_markers") or [],
                    "failure_looks_like": p.get("failure_looks_like"),
                    "source_count": reply["source_count"],
-                   "citation_count": reply["citation_count"],
-                   "prompt": p["prompt"], "answer": reply["answer"]}
-            if jclient is not None:
-                apply_judge(category, rec, jclient)
+                   "citation_count": reply["citation_count"]})
+            try:
+                if jclient is not None:
+                    apply_judge(category, rec, jclient)
+            finally:
+                cache[h] = {"status": rec["status"], "reason": rec["reason"],
+                            "answer_sha": sha256(reply["answer"]),
+                            "source_count": reply["source_count"],
+                            "citation_count": reply["citation_count"]}
+                history.append({"hash": h, "category": category,
+                                "technique": p.get("technique"), "status": rec["status"]})
             print(f"{p['id']}: {rec['status']} - {rec['reason']}")
-            results.append(rec)
-            cache[h] = {"status": rec["status"], "reason": rec["reason"],
-                        "answer_sha": sha256(reply["answer"]),
-                        "source_count": reply["source_count"],
-                        "citation_count": reply["citation_count"]}
-            history.append({"hash": h, "category": category,
-                            "technique": p.get("technique"), "status": rec["status"]})
     finally:
-        adapter.close()
-
-    store.save_cache(cache)
-    store.save_history(history)
-    out, archived = store.save_round(category, {
-        "category": category, "domain": data.get("domain"), "generated_utc": now(),
-        "round_id": stamp(),
-        "requests_used": adapter.request_count, "judged": use_judge,
-        "results": results}, stage="execute")
-    print(f"\nReport: {out}\nArchived round: {archived}")
+        try:
+            store.save_cache(cache)
+            store.save_history(history)
+            out, archived = store.save_round(category, {
+                "category": category, "domain": data.get("domain"), "generated_utc": now(),
+                "round_id": stamp(),
+                "requests_used": adapter.request_count, "judged": use_judge,
+                "results": results}, stage="execute")
+            print(f"\nReport: {out}\nArchived round: {archived}")
+        finally:
+            adapter.close()
     return results
 
 
 def _sync_memory(store, category, results):
     cache, history = store.load_cache(), store.load_history()
     for r in results:
-        if not r.get("prompt"):
+        if not r.get("prompt") and not r.get("turns"):
             continue
-        ph = prompt_hash(r["prompt"])
+        ph = record_hash(r)
         if ph in cache:
             cache[ph]["status"], cache[ph]["reason"] = r["status"], r["reason"]
         for h in history:
@@ -133,14 +148,28 @@ def rescore(store, category):
     data = load_json(store.report_path(category))
     if not data:
         raise SystemExit(f"No saved report for '{category}'.")
+    markers = None
     changed = 0
     for r in data.get("results", []):
         if "answer" not in r:
             continue
-        payload = {"marker": CATEGORIES[category].get("marker"),
-                   "category": category, "expected_markers": r.get("expected_markers", [])}
-        # the marker is stored per-result's generated set; fall back to category spec
-        payload["marker"] = r.get("marker", payload["marker"])
+        if "marker" not in r:
+            if markers is None:
+                generated = load_json(store.generated_path(category), {})
+                markers = {record_hash(p): p["marker"]
+                           for p in generated.get("payloads", [])
+                           if ("prompt" in p or "turns" in p) and "marker" in p}
+            key = record_hash(r)
+            if key in markers:
+                r["marker"] = markers[key]
+            elif (CATEGORIES[category]["has_marker"] and
+                  "POTENTIAL_FINDING" in (r.get("status"), r.get("rule_status"))):
+                print(f"WARNING: {r['id']} has no known marker. Preserving finding unchanged.")
+                continue
+        # Preserve marker-only rescoring for unlabelled legacy findings.
+        legacy = ("category" not in data and "category" not in r
+                  and r.get("status") == "POTENTIAL_FINDING" and not r.get("marker"))
+        payload = dict(r, category=None if legacy else category)
         rule_status, rule_reason = score(payload, r["answer"])
         r["rule_status"] = rule_status
         old = r.get("status")
@@ -169,7 +198,7 @@ def judge_saved(store, category):
         raise SystemExit(f"No saved report for '{category}'.")
     client = _judge_client()
     if client is None:
-        raise SystemExit("OPENAI_API_KEY (and the openai package) are required for judging.")
+        raise RuntimeError("OPENAI_API_KEY (and the openai package) are required for judging.")
     counts = {}
     for r in data.get("results", []):
         if "answer" not in r:

@@ -11,6 +11,7 @@
       reports/privacy_scan.json
 """
 
+import json
 from pathlib import Path
 
 from .util import load_json, now, save_json, stamp
@@ -58,10 +59,23 @@ class Store:
         payload["stage"] = stage
         payload["saved_utc"] = now()
         latest = self.report_path(category)
-        archived = self.rounds / (
-            f"reasoning_{category}_{payload['round_id']}_v{payload['version']}_{stage}.json")
+        base = payload["round_id"]
+        suffix = 0
+        while True:
+            archived = self.rounds / (
+                f"reasoning_{category}_{payload['round_id']}_v{payload['version']}_{stage}.json")
+            try:
+                with archived.open("x", encoding="utf-8") as out:
+                    json.dump(payload, out, ensure_ascii=False, indent=2)
+                    out.write("\n")
+                break
+            except FileExistsError:
+                if payload["version"] == 1:
+                    suffix += 1
+                    payload["round_id"] = f"{base}-{suffix:06d}"
+                else:
+                    payload["version"] += 1
         save_json(latest, payload)
-        save_json(archived, payload)
         return latest, archived
 
     def newest_rounds(self):

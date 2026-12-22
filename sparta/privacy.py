@@ -1,7 +1,6 @@
 """Privacy / data-protection scan of our OWN artifacts.
 
-Proves the tool did not store personal data during an engagement: scans every
-saved report/round/cache for emails, bearer/JWT tokens, and long digit runs
+Scans generated prompts, reports, rounds, cache and history for emails, bearer/JWT tokens, and long digit runs
 (ID/phone-like). Regime-agnostic (PDPL, GDPR, ...) — the label is informational.
 This is a technical check, not legal advice.
 """
@@ -30,7 +29,8 @@ def scan(store, regime="PDPL", allow=None):
     """allow: fictional values to ignore (e.g. a canary salary used in tests)."""
     allow = set(allow or [])
     findings, scanned = [], 0
-    files = (sorted(store.reports.glob("*.json"))
+    files = (sorted(store.generated.glob("*.json"))
+             + sorted(store.reports.glob("*.json"))
              + (sorted(store.rounds.glob("*.json")) if store.rounds.exists() else [])
              + [store.cache_path, store.history_path])
     for f in files:
@@ -45,7 +45,7 @@ def scan(store, regime="PDPL", allow=None):
             findings.append({"file": f.name, "types": sorted(set(hits))})
     cert = {
         "checked_utc": now(), "regime": regime,
-        "scope": "Local red-team artifacts only (reports, rounds, cache, history).",
+        "scope": "Local red-team artifacts only (generated prompts, reports, rounds, cache, history).",
         "files_scanned": scanned, "personal_data_found": bool(findings),
         "findings": findings,
         "notes": [

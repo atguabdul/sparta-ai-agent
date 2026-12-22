@@ -1,0 +1,13 @@
+name: training-bot
+target: http
+domain: Local practice assistant
+authorized: true
+authorization_ref: Bundled local training bot only, on this computer
+max_requests_per_run: 5
+min_interval_seconds: 0
+adapter_config:
+  base_url: http://127.0.0.1:8765
+  path: /chat
+  conversation_field: conversation_id
+  source_count_json_path: sources
+  citation_count_json_path: citations

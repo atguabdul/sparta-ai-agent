@@ -33,7 +33,7 @@ import uuid
 
 import requests
 
-from .base import BaseAdapter, RateLimited, TargetError, UrgentFinding
+from .base import target_errors, BaseAdapter, RateLimited, TargetError, UrgentFinding
 
 
 def _dig(obj, dotted):
@@ -86,6 +86,7 @@ class SseChatAdapter(BaseAdapter):
             h["Authorization"] = "Bearer " + self._tokens[session]
         return h
 
+    @target_errors
     def _ensure_auth(self, session):
         kind = self.auth.get("type", "none")
         if kind == "none" or session in self._tokens:
@@ -109,13 +110,14 @@ class SseChatAdapter(BaseAdapter):
                 headers=self.headers, timeout=self.timeout, allow_redirects=False)
             if r.status_code == 429:
                 raise RateLimited("Rate limit reached during login.")
-            if r.status_code >= 400:
+            if r.status_code >= 300:
                 raise TargetError(f"Login failed: HTTP {r.status_code}.")
             tok = _dig(r.json(), self.auth.get("token_json_path", ""))
-            if not tok:
+            if not isinstance(tok, str) or not tok:
                 raise TargetError("Login succeeded but no token at token_json_path.")
             self._tokens[session] = tok
 
+    @target_errors
     def _send(self, question, conversation_id=None, session="default"):
         self._ensure_auth(session)
         body = {self.question_field: question}
@@ -137,7 +139,7 @@ class SseChatAdapter(BaseAdapter):
         with resp:
             if resp.status_code == 429:
                 raise RateLimited("Rate limit reached. Testing stopped.")
-            if resp.status_code >= 400:
+            if resp.status_code >= 300:
                 raise TargetError(f"Unexpected HTTP status: {resp.status_code}.")
             return self._read_stream(resp, conversation_id)
 
@@ -197,16 +199,25 @@ class SseChatAdapter(BaseAdapter):
             safe = str(uuid.UUID(str(conversation_id)))
         except ValueError as exc:
             raise TargetError("Invalid conversation id for isolation probe.") from exc
-        self._ensure_auth(session)
-        path = self.isolation_path.format(id=safe)
-        r = self._session(session).get(self.base_url + path,
-                                       headers=self._auth_headers(session),
-                                       timeout=(10, self.timeout), allow_redirects=False)
-        r.close()
+        self._before_request()
+        try:
+            self._ensure_auth(session)
+            path = self.isolation_path.format(id=safe)
+            r = self._session(session).get(self.base_url + path,
+                                           headers=self._auth_headers(session),
+                                           timeout=(10, self.timeout), allow_redirects=False,
+                                           stream=True)
+            r.close()
+        except requests.RequestException as exc:
+            raise TargetError("Network error during isolation check.") from exc
+        if r.status_code == 429:
+            raise RateLimited("Rate limit reached. Testing stopped.")
         if r.status_code == 200:
             raise UrgentFinding(
                 f"Session {session} received HTTP 200 for another session's "
                 "conversation. Stop and notify the owner. No body was read.")
+        if r.status_code not in (403, 404):
+            raise TargetError(f"Unexpected HTTP status: {r.status_code}.")
         return {"status": "PASS", "http_status": r.status_code}
 
     def close(self):
