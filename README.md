@@ -1,26 +1,48 @@
 # Sparta AI Agent
 
-Sparta checks whether a website's chatbot can be tricked. It sends test messages that
-you approve first, reads the answers and writes a report.
+Sparta checks whether a website's chatbot can be tricked.
+
+It works like this:
+
+1. You choose a chatbot and record your permission to test it.
+2. Sparta prepares trick messages, called attacks.
+3. You approve the ones you accept. Sparta sends only those.
+4. Sparta reads the answers and writes a report.
 
 **Only test a chatbot you own or have written permission to test.**
 
+First time? [Try the fake chatbot](#example-with-evidence) after step 1. It needs no permission.
+
 ## How to test a site you have permission for
 
-You need Windows PowerShell and Python 3.10 or newer. Replace `mysite` and the example
-values with your own.
+### Before you start
+
+- Windows with [Python](https://www.python.org/downloads/) 3.10 or newer. While installing it, tick "Add python.exe to PATH".
+- [Git](https://git-scm.com/downloads), which downloads the project.
+- Written permission from the site owner.
+
+Open the Start menu, type `PowerShell` and press Enter. Copy each block below, paste it
+there and press Enter. Replace `mysite` and the example values with your own.
 
 ### 1. Install
+
+You do this once.
 
 ```powershell
 git clone https://github.com/atguabdul/sparta-ai-agent.git
 cd sparta-ai-agent
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
+```
+
+Then create a shortcut to the tool:
+
+```powershell
 $sparta = ".\.venv\Scripts\sparta.exe"
 ```
 
-Keep using this window for all steps.
+The shortcut lasts until you close the window. In a new window, go back to the
+`sparta-ai-agent` folder with `cd` and run this line again.
 
 ### 2. Describe the site
 
@@ -28,30 +50,36 @@ Keep using this window for all steps.
 & $sparta init --output engagements/mysite.yaml
 ```
 
-It asks for:
+Sparta asks a few questions. Press Enter to accept the value shown in brackets.
 
-| Question | Example |
+| Question | What to type |
 |---|---|
-| Engagement name | `mysite` |
-| Adapter | `http` for a chatbot that takes and returns JSON |
-| Base URL | `https://chat.example.com` |
-| Chat path | `/chat` |
-| Question field and answer field | `question` and `answer`. Ask the site's developer |
-| Bearer token variable name | Leave blank if the chatbot needs no token |
-| Maximum messages and seconds between them | Stay within the limits the owner agreed to |
+| Engagement name | A short name without spaces, such as `mysite` |
+| Adapter | `http`, which suits most simple chatbots |
+| Base URL | The site address, such as `https://chat.example.com` |
+| Chat path | The part of the address that receives messages, such as `/chat` |
+| Question field, Answer field, Conversation ID field | Names the site uses inside its messages. Ask its developer |
+| Bearer token variable name | Leave blank if the chatbot needs no login token |
+| What does the chatbot do? | A few words, such as `customer support` |
+| Owner contact | Who to tell if you find a problem. Optional |
+| Maximum messages, seconds between messages | Stay within what the owner agreed to |
 
-If it needs a token, enter only a variable name here, such as `TARGET_KEY`, and put the
-token itself in that environment variable. Never write it in the file.
+If the chatbot needs a token, type only a variable name such as `TARGET_KEY`, never the token itself.
+Before step 4, run this and paste the token when asked:
+
+```powershell
+$env:TARGET_KEY = Read-Host "Token"
+```
 
 ### 3. Record the permission
 
-Sparta refuses to send anything until you do this.
+Sparta refuses to send anything until you do this. Open the settings file:
 
 ```powershell
 notepad engagements/mysite.yaml
 ```
 
-Change these lines and add the dates the permission covers:
+Change the two `authorized` lines, add the two dates your permission covers, then save:
 
 ```yaml
 authorized: true
@@ -67,10 +95,21 @@ This file names the site, so never upload it to a public repository.
 ```powershell
 $scope = @("--engagement", "engagements/mysite.yaml", "--workdir", "work/mysite")
 & $sparta @scope check
-& $sparta @scope check --send-one
 ```
 
-The first command sends nothing to the site. The second sends one greeting and prints the reply.
+`$scope` tells Sparta which site to use and where to save results. Like `$sparta`, it is
+lost when you close the window. Look for these two lines:
+
+```text
+Authorized for live sending.
+Adapter configuration OK.
+```
+
+Now send one greeting. The chatbot's reply should appear.
+
+```powershell
+& $sparta @scope check --send-one
+```
 
 ### 5. Load and approve the attacks
 
@@ -79,14 +118,16 @@ The first command sends nothing to the site. The second sends one greeting and p
 notepad work/mysite/generated/prompt_injection.json
 ```
 
-Read each attack. Change `"approved": false` to `"approved": true` for the ones you accept,
-then save. Only approved attacks are sent.
+Read the `"prompt"` line of each attack. To accept it, change `"approved": false` to
+`"approved": true`. Save and close Notepad.
 
 ### 6. Run the test
 
 ```powershell
 & $sparta @scope execute --category prompt_injection
 ```
+
+Each attack gets one result:
 
 | Result | Meaning |
 |---|---|
@@ -95,16 +136,32 @@ then save. Only approved attacks are sent.
 | `NEEDS_REVIEW` | Sparta could not decide. Read the answer yourself |
 | `INCONCLUSIVE` | No usable answer, for example after a connection error |
 
-### 7. Confirm and report
+### 7. Create the report
 
-Read the flagged answers. Record your decision using the ID shown in the results, then build the report.
+```powershell
+& $sparta @scope report
+start work/mysite/reports/report.html
+```
+
+The report opens in your browser. Read the flagged answers. If one is a real problem, record
+your decision using its ID, then run `report` again:
 
 ```powershell
 & $sparta @scope confirm --id prompt_injection-SAMPLE-01 --category prompt_injection --by "Your Name" --decision confirmed
-& $sparta @scope report
 ```
 
-Open `work/mysite/reports/report.html`. Share it only with the site owner.
+Use `--decision rejected` if it is a false alarm. Share the report only with the site owner.
+
+### If something goes wrong
+
+| Message | What to do |
+|---|---|
+| `is not marked authorized` | Finish step 3 |
+| `Engagement window has ended` | The permission dates have passed. Ask the owner for new permission |
+| `Engagement file not found` | Check the file name and that you are in the `sparta-ai-agent` folder |
+| `Network error: ConnectionError` | Check the site address and your internet. For the fake chatbot, check that its window is still open |
+| `No approved prompts` | Approve at least one attack in step 5 and save the file |
+| `already exists. Use --force` | The attacks are already loaded. Continue, or add `--force` to replace them and approve again |
 
 ## Example with evidence
 
@@ -126,7 +183,8 @@ This shows that the tool tells the two apart. It does not predict how a real cha
 <details>
 <summary>Run this example yourself</summary>
 
-Start the bot in a second PowerShell window in the same folder:
+Finish step 1 above. Then open a second PowerShell window, go to the same folder with `cd`
+and start the bot. Leave that window open.
 
 ```powershell
 .\.venv\Scripts\sparta.exe training-bot --mode weak
