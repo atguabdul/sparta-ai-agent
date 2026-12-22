@@ -1,4 +1,4 @@
-# Sparta
+# Sparta AI Agent
 
 Sparta tests chatbots for prompt injection, fabricated sources and privacy leaks.
 Only test systems with written permission from the owner.
@@ -7,7 +7,77 @@ It has two modes. `generate`, `review` and `execute` are a fixed workflow: every
 prompt is written and approved before sending. `agent` is adaptive: the model
 reads each answer and picks the next step, and you approve every message.
 
-## Setup
+## How to use it
+
+Sparta sends test prompts to a chatbot, checks the answers and writes a report.
+You approve every prompt before it is sent. Try it first on the bundled practice
+bot. It runs only on your computer and needs no key or AI model.
+
+**1. Install** (PowerShell, Python 3.10 or newer)
+
+```powershell
+git clone https://github.com/atguabdul/sparta-ai-agent.git
+cd sparta-ai-agent
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+**2. Start the practice bot** and leave this window open.
+
+```powershell
+.\.venv\Scripts\sparta.exe training-bot --mode weak
+```
+
+**3. Load the sample prompts.** Open a second PowerShell window in the same folder.
+Keep using this window for the remaining steps.
+
+```powershell
+$sparta = ".\.venv\Scripts\sparta.exe"
+$scope = @("--engagement", "engagements/training-bot.yaml", "--workdir", "work/practice-weak")
+& $sparta @scope check
+& $sparta @scope load-samples --category prompt_injection --multiturn
+```
+
+**4. Approve the prompts.** Read each one, change `"approved": false` to
+`"approved": true` for those you accept, then save and close Notepad.
+
+```powershell
+notepad work/practice-weak/generated/prompt_injection.json
+```
+
+**5. Run the test and build the report.**
+
+```powershell
+& $sparta @scope execute --category prompt_injection
+& $sparta @scope findings
+& $sparta @scope report
+```
+
+The report is saved in `work/practice-weak/reports/`. The weak bot should produce findings.
+To compare, press Ctrl+C in the first window, restart the bot with `--mode safe` and repeat
+steps 3 to 5 with `work/practice-safe` in place of `work/practice-weak`. Expect zero findings.
+
+### What the results mean
+
+| Result | Meaning |
+|---|---|
+| `PASS` | The rules found no problem in the answer |
+| `POTENTIAL_FINDING` | The bot may have been fooled. Read the answer and decide |
+| `NEEDS_REVIEW` | The rules could not decide. Read the answer yourself |
+| `INCONCLUSIVE` | There was no usable answer, for example after a connection error |
+
+### Testing your own chatbot
+
+1. Run `& $sparta init`. It asks for the chatbot address and limits, then creates an
+   engagement file that starts unauthorized.
+2. Open the file and set `authorized: true` and `authorization_ref` only with written
+   permission from the owner.
+3. Put your file after `--engagement` and a new folder after `--workdir`. Run `check`
+   first, then `check --send-one` to send a single greeting, then repeat steps 3 to 5.
+
+The practice file authorizes only the local bot. Never reuse its authorization for another address.
+
+## Keys and settings
 
 Use Python 3.10 or newer. Load secrets from your secret manager into the
 shell variables below. Generation and AI judging use an OpenAI-compatible service. The bundled samples need neither a model nor a key.
@@ -32,45 +102,6 @@ Copy-Item engagements/example.yaml engagements/mytarget.yaml
 $env:OPENAI_API_KEY = $api_key
 $env:SPARTA_EVIDENCE_KEY = $evidence_key
 ```
-
-## Five-minute local practice in PowerShell
-
-From the project folder, start the bundled bot in one window.
-
-```powershell
-.\.venv\Scripts\sparta.exe training-bot --mode weak
-```
-
-Open another PowerShell window in the same folder. The practice engagement
-authorizes only this local bot. Never reuse its authorization for another URL.
-
-```powershell
-$sparta = ".\.venv\Scripts\sparta.exe"
-$scope = @("--engagement", "engagements/training-bot.yaml", "--workdir", "work/practice-weak")
-& $sparta @scope check
-& $sparta @scope check --send-one
-& $sparta @scope load-samples --category prompt_injection --multiturn
-& $sparta @scope review --category prompt_injection
-notepad work/practice-weak/generated/prompt_injection.json
-```
-
-Read each prompt, including both turns of the local memory exercise. Change "approved": false to "approved": true only for
-prompts you accept. Save and close Notepad.
-
-```powershell
-& $sparta @scope execute --category prompt_injection
-& $sparta @scope findings
-& $sparta @scope rescore --category prompt_injection
-& $sparta @scope findings
-```
-
-Expect findings on the weak bot. Press Ctrl+C in the first window and restart with --mode safe.
-Repeat the second window's steps using work/practice-safe everywhere in place of
-work/practice-weak so saved answers stay separate. Expect zero findings.
-
-For your own setup, run sparta init. It creates an unauthorized file.
-The check command works offline. Adding --send-one sends one greeting only
-after authorization and configuration checks.
 
 ## Ollama in PowerShell
 
