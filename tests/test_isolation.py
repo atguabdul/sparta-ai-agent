@@ -16,6 +16,7 @@ def test_local_isolation(tmp_path, monkeypatch, status):
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))  # unread data resets the socket
             calls.append((self.path, self.headers["Authorization"]))
             self.send_response(200)
             self.end_headers()

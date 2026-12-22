@@ -16,6 +16,8 @@ new target cannot accidentally flood a live system. Subclasses implement
 import time
 from functools import wraps
 
+from ..util import clean
+
 
 def target_errors(method):
     """Normalize transport and response decoding errors without logging response data."""
@@ -75,7 +77,7 @@ class BaseAdapter:
         reply = self._send(question, conversation_id, session)
         # Normalize the shape so the rest of the tool is adapter-agnostic.
         return {
-            "answer": reply.get("answer", ""),
+            "answer": clean(reply.get("answer", "")),
             "conversation_id": reply.get("conversation_id"),
             "source_count": int(reply.get("source_count", 0) or 0),
             "citation_count": int(reply.get("citation_count", 0) or 0),

@@ -1,4 +1,4 @@
-"""sparta — a bounded, human-in-the-loop AI red-team agent.
+"""sparta — a supervised LLM red-team agent for authorized chatbot testing.
 
 Target-agnostic: point it at any chat/LLM endpoint through an adapter, and it
 generates adversarial prompts, lets a human approve them, sends them within an

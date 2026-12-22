@@ -1,7 +1,7 @@
 [project]
 name = "sparta"
 version = "1.0.0"
-description = "Bounded, human-in-the-loop AI red-team agent for LLM assistants"
+description = "Supervised LLM red-team agent for authorized chatbot testing"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

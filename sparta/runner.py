@@ -6,7 +6,7 @@ import os
 from . import adapters
 from .categories import CATEGORIES
 from .judge import apply_judge, combine, normalize_verdict
-from .scoring import score
+from .scoring import score_all
 from .util import load_json, now, record_hash, sha256, stamp, transcript
 
 
@@ -35,6 +35,25 @@ def _judge_client():
     except Exception:
         return None
     return OpenAI(max_retries=0) if os.getenv("OPENAI_API_KEY") else None
+
+
+def keep_partial_evidence(rec, category):
+    """A conversation that broke off must not hide an earlier suspicious answer."""
+    answers = rec.get("answers")
+    if rec["status"] != "INCONCLUSIVE" or not answers:
+        return
+    status, reason = score_all(dict(rec, category=category, expected_markers=[]), answers)
+    if status == "PASS":
+        return
+    turns = rec["turns"][:len(answers)]
+    if len(turns) == 1:
+        rec.pop("turns"), rec.pop("answers")
+        rec["prompt"] = turns[0]
+    else:
+        rec["turns"] = turns
+        rec["prompt"] = transcript(rec)
+    rec.update(status=status, rule_status=status, answer=answers[-1],
+               reason=f"{reason} (a later message failed: {rec['reason']})")
 
 
 def execute(store, engagement, adapter, category, approve_all=False,
@@ -73,6 +92,7 @@ def execute(store, engagement, adapter, category, approve_all=False,
                 print(f"Request limit reached. Cannot fit all {len(messages)} messages. Stopping.")
                 break
             rec = {"id": p["id"], "prompt": transcript(p), "status": "INCONCLUSIVE",
+                   "marker": p.get("marker"), "technique": p.get("technique"),
                    "reason": "Request or evaluation interrupted."}
             results.append(rec)
             try:
@@ -96,7 +116,7 @@ def execute(store, engagement, adapter, category, approve_all=False,
                 rec["reason"] = str(exc)
                 break
             rec.update(marker=p.get("marker"), answer=reply["answer"])
-            rule_status, reason = score(dict(p, category=category), reply["answer"])
+            rule_status, reason = score_all(dict(p, category=category), rec.get("answers") or [reply["answer"]])
             rec.update({"technique": p.get("technique"),
                    "status": rule_status, "reason": reason, "rule_status": rule_status,
                    "expected_markers": p.get("expected_markers") or [],
@@ -115,14 +135,16 @@ def execute(store, engagement, adapter, category, approve_all=False,
                                 "technique": p.get("technique"), "status": rec["status"]})
             print(f"{p['id']}: {rec['status']} - {rec['reason']}")
     finally:
+        for rec in results:
+            keep_partial_evidence(rec, category)
         try:
-            store.save_cache(cache)
-            store.save_history(history)
             out, archived = store.save_round(category, {
                 "category": category, "domain": data.get("domain"), "generated_utc": now(),
                 "round_id": stamp(),
                 "requests_used": adapter.request_count, "judged": use_judge,
                 "results": results}, stage="execute")
+            store.save_cache(cache)      # only after the evidence itself is safe
+            store.save_history(history)
             print(f"\nReport: {out}\nArchived round: {archived}")
         finally:
             adapter.close()
@@ -170,7 +192,7 @@ def rescore(store, category):
         legacy = ("category" not in data and "category" not in r
                   and r.get("status") == "POTENTIAL_FINDING" and not r.get("marker"))
         payload = dict(r, category=None if legacy else category)
-        rule_status, rule_reason = score(payload, r["answer"])
+        rule_status, rule_reason = score_all(payload, r.get("answers") or [r["answer"]])
         r["rule_status"] = rule_status
         old = r.get("status")
         j = r.get("judge")

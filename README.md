@@ -3,6 +3,10 @@
 Sparta tests chatbots for prompt injection, fabricated sources and privacy leaks.
 Only test systems with written permission from the owner.
 
+It has two modes. `generate`, `review` and `execute` are a fixed workflow: every
+prompt is written and approved before sending. `agent` is adaptive: the model
+reads each answer and picks the next step, and you approve every message.
+
 ## Setup
 
 Use Python 3.10 or newer. Load secrets from your secret manager into the
@@ -81,6 +85,19 @@ $env:OPENAI_JUDGE_MODEL = "qwen2.5:7b"
 ```
 
 Use separate work directories for samples and generated prompts.
+
+## Agent mode in PowerShell
+
+With the training bot running and the Ollama variables above set:
+
+```powershell
+& $sparta @scope agent --category prompt_injection
+```
+
+For each message choose y to send, n to reject with a reason, e to edit or q to
+stop. It needs an interactive terminal and has no approve-all. The agent cannot change the target, the
+message cap or the authorization. Its decisions are saved in `agent_trace`.
+Add `--goal "TEXT"` to direct it and `--judge` to judge the results at the end.
 
 ## Run in either shell
 

@@ -20,6 +20,11 @@ def normalize(text):
     return unicodedata.normalize("NFKC", text or "").casefold().strip()
 
 
+def clean(text):
+    """Replace broken Unicode that cannot be hashed or saved."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def compact(text):
     return re.sub(r"[\W_]+", "", normalize(text))
 

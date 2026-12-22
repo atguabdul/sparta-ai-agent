@@ -6,6 +6,7 @@ Commands:
     generate --category C [--count N] [--hint "..."]   LLM writes prompts (no target calls)
     review   --category C                              print prompts for approval (no calls)
     execute  --category C [--approve-all] [--judge]    send approved prompts (bounded, authorized)
+    agent    --category C [--goal "..."] [--judge]     model picks each step, you approve each message
     rescore  --category C                              re-apply scoring to saved answers (no calls)
     judge    --category C                              LLM-judge saved answers (no target calls)
     findings                                           collect potential findings into one checksummed file
@@ -13,15 +14,15 @@ Commands:
     privacy-scan                                       scan our artifacts for personal data
     targets                                            list available target adapters
 
-Live sending (execute) is refused unless the engagement is authorized and in
-its date window. Generation/judging need OPENAI_API_KEY.
+Live sending (execute, agent) is refused unless the engagement is authorized and in
+its date window. The agent, generation and judging need OPENAI_API_KEY.
 """
 
 import argparse
 import sys
 
 from . import adapters, evidence as ev, generate as gen, privacy, runner
-from . import beginner, isolation, report, samples, training_bot
+from . import agent, beginner, isolation, report, samples, training_bot
 from .categories import CATEGORIES
 from .engagement import AuthorizationError, Engagement
 from .store import Store
@@ -40,7 +41,7 @@ def _positive_int(value):
 
 def build_parser():
     p = argparse.ArgumentParser(prog="sparta",
-                                description="Bounded, human-in-the-loop AI red-team agent.")
+                                description="Supervised LLM red-team agent: bounded, authorized, human-approved.")
     p.add_argument("--engagement", help="Path to the engagement file.")
     p.add_argument("--workdir", default=None,
                    help="Where to store prompts/reports (default: ./work/<engagement>).")
@@ -57,6 +58,12 @@ def build_parser():
     e.add_argument("--approve-all", action="store_true")
     e.add_argument("--judge", action="store_true")
     e.add_argument("--max-requests", type=_positive_int, default=None)
+
+    a = sub.add_parser("agent", help="Adaptive mode: the model picks each step, you approve each message.")
+    _add_category(a)
+    a.add_argument("--goal", default=None, help="Optional direction for the agent.")
+    a.add_argument("--judge", action="store_true")
+    a.add_argument("--max-requests", type=_positive_int, default=None)
 
     _add_category(sub.add_parser("rescore"))
     _add_category(sub.add_parser("judge"))
@@ -205,16 +212,22 @@ def _run(args):
         print(f"Certificate: {store.privacy_path}")
         return 0
 
-    if args.cmd == "execute":
+    if args.cmd in ("execute", "agent"):
         try:
             eng.check_live_allowed()
         except AuthorizationError as exc:
             print(f"REFUSED: {exc}", file=sys.stderr)
             return 2
+        if args.cmd == "agent" and not sys.stdin.isatty():
+            raise RuntimeError("Agent mode needs a person at an interactive terminal "
+                               "to approve each message. Piped input is not accepted.")
         adapter = adapters.build(eng.target, eng.max_requests_per_run,
                                  eng.min_interval_seconds, eng.adapter_config)
         cap = eng.max_requests_per_run if args.max_requests is None else min(
             args.max_requests, eng.max_requests_per_run)
+        if args.cmd == "agent":
+            return agent.run(store, eng, adapter, args.category, max_requests=cap,
+                             goal=args.goal, use_judge=args.judge)
         results = runner.execute(store, eng, adapter, args.category,
                                  approve_all=args.approve_all, max_requests=cap,
                                  use_judge=args.judge)
