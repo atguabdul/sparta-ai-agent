@@ -124,7 +124,7 @@ Use the same `sparta --engagement engagements/mytarget.yaml` prefix below.
 | `evidence` | Summarize the latest version of each round |
 | `verify` | Check both files after building them |
 | `report` | Write offline Markdown and HTML summaries in `reports/` |
-| `confirm --id ID --category C --by NAME --decision confirmed` | Review the newest matching finding. Use `rejected` to reject it and optional `--note TEXT` for context. |
+| `confirm --id ID --category C --by NAME --decision confirmed` | Record your decision on a `POTENTIAL_FINDING` or `NEEDS_REVIEW` result. Use `rejected` to reject it and optional `--note TEXT` for context. |
 | `isolation --i-own-both-accounts` | Check that account B cannot open account A's conversation (`sse` adapter with `isolation_path`). Needs authorization, two test accounts you own, separate credential variables ending in `_A` and `_B`, and a cap of at least two. |
 
 Run `report` again after review. Decisions in `reports/confirmations.json` apply only

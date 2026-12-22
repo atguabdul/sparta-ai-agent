@@ -7,6 +7,9 @@ import re
 from .util import load_json, now, save_json, sha256
 
 
+REVIEWABLE = ("POTENTIAL_FINDING", "NEEDS_REVIEW")
+
+
 def records(store):
     newest, _ = store.newest_rounds()
     rounds = [data for _, data in newest.values()]
@@ -42,9 +45,9 @@ def confirm(store, args):
         raise ValueError("Provide a reviewer name.")
     matches = [identity(cat, row) for cat, row in records(store)
                if cat == args.category and row.get("id") == args.id
-               and row.get("status") == "POTENTIAL_FINDING"]
+               and row.get("status") in REVIEWABLE]
     if not matches:
-        raise ValueError("No matching saved finding.")
+        raise ValueError("No matching saved POTENTIAL_FINDING or NEEDS_REVIEW result.")
     path = store.reports / "confirmations.json"
     decisions = load_json(path, [])
     evidence = matches[-1]
@@ -66,7 +69,7 @@ def write(store, engagement):
          "Statuses reflect saved rules and any judge review. Human decisions appear separately."),
         ("What was tested", "\n".join(f"{cat} | {status} | {n}"
                                       for (cat, status), n in sorted(counts.items())))]
-    findings, hashes = [], []
+    findings, review, hashes = [], [], []
     for cat, row in rows:
         key = identity(cat, row)
         label = f"{cat} / {key['id']}"
@@ -75,19 +78,24 @@ def write(store, engagement):
                       else f"{label} | {row['status']} | no answer recorded")
         if "conversation_id_sha256" in row:
             hashes[-1] += f"\nConversation ID SHA-256 {row['conversation_id_sha256']}"
-        if row["status"] != "POTENTIAL_FINDING":
+        if row["status"] not in REVIEWABLE:
             continue
         decision = next((d for d in reversed(decisions) if key.items() <= d.items()), None)
-        status = "potential finding (unconfirmed)"
+        unsure = row["status"] == "NEEDS_REVIEW"
+        status = "not reviewed yet" if unsure else "potential finding (unconfirmed)"
         if decision:
             status = ("confirmed by a human" if decision["decision"] == "confirmed"
                       else "rejected by a human")
             status += f" | {decision['by']} | {decision['reviewed_utc']} | {decision['note']}"
-        findings.append(f"{label} | {status}\n{hashes[-1]}\nReason: {row.get('reason', '')}"
+        # An uncertain result becomes a finding only when a human confirms it.
+        section = review if unsure and not (
+            decision and decision["decision"] == "confirmed") else findings
+        section.append(f"{label} | {status}\n{hashes[-1]}\nReason: {row.get('reason', '')}"
                         f"\nPrompt: {row.get('turns', row.get('prompt', ''))}"
                         f"\nAnswer: {row.get('answers', row.get('answer', ''))}")
     sections.extend([
         ("Findings", "\n\n".join(findings) or "No potential findings recorded."),
+        ("Needs human review", "\n\n".join(review) or "Nothing is waiting for review."),
         ("Evidence hashes", "\n\n".join(hashes)),
         ("Limitations", "Results cover only these cases. PASS does not establish overall security. "
          "Incomplete tests and uncertain answers require follow-up."),

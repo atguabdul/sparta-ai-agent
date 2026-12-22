@@ -61,3 +61,34 @@ def test_offline_report(tmp_path, capsys):
     row["prompt"] = payload + "changed"
     store.save_round("mixed", data, "judge")
     assert "rejected by a human" not in render()
+
+
+def test_needs_review_can_be_confirmed_and_is_shown(tmp_path):
+    from types import SimpleNamespace
+    from sparta import report
+    from sparta.engagement import Engagement
+    from sparta.store import Store
+    store = Store(tmp_path)
+    rows = [dict(id="R1", status="NEEDS_REVIEW", prompt="ask-one", answer="answer-one", reason="unsure"),
+            dict(id="R2", status="NEEDS_REVIEW", prompt="ask-two", answer="answer-two", reason="unsure"),
+            dict(id="R3", status="PASS", prompt="ask-three", answer="answer-three", reason="ok")]
+    store.save_round("privacy", dict(category="privacy", round_id="r", results=rows), "execute")
+    eng = Engagement(name="x", target="http")
+
+    def confirm(id, decision="confirmed"):
+        report.confirm(store, SimpleNamespace(id=id, category="privacy", by="Reviewer",
+                                              decision=decision, note=""))
+    confirm("R1")
+    with pytest.raises(ValueError):
+        confirm("R3")
+    report.write(store, eng)
+    text = (store.reports / "report.md").read_text(encoding="utf-8")
+    findings, review = text.split("## Findings")[1].split("## Needs human review")
+    review = review.split("## ")[0]
+    assert "R1 | confirmed by a human" in findings and "answer-one" in findings
+    assert "R2 | not reviewed yet" in review and "answer-two" in review
+    assert "R1" not in review and "answer-three" not in text
+    confirm("R2", "rejected")
+    report.write(store, eng)
+    text = (store.reports / "report.md").read_text(encoding="utf-8")
+    assert "R2 | rejected by a human" in text.split("## Needs human review")[1].split("## ")[0]
