@@ -7,7 +7,7 @@ reads the answers and writes a report.
 
 ## Start here
 
-**Easiest:** download **Sparta.exe** from the [latest release](https://github.com/atguabdul/sparta-ai-agent/releases/latest) and double-click it. It is not signed, so Windows may warn the first time (More info -> Run anyway).
+**Easiest:** download **Sparta.exe** from the [latest release](https://github.com/atguabdul/sparta-ai-agent/releases/latest) and double-click it. Windows may warn the first time because it is a small project download (choose More info -> Run anyway).
 
 Or run from source:
 
