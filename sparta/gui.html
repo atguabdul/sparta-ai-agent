@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239e1b32'/%3E%3Cpath fill='white' fill-rule='evenodd' transform='translate(16 16) scale(.82) rotate(45) translate(-16 -17)' d='M10 0.5H22V3.5H10ZM14.6 3.5H17.4V8H14.6ZM8 8H24V11H8ZM10.5 11H21.5V23.5H10.5ZM13.7 23.5H18.3V26H13.7ZM15.2 26H16.8V33.5H15.2ZM13 13H19V17H13Z'/%3E%3C/svg%3E">
+<title>Sparta</title>
+<style>
+:root {
+  --bg: #f4f5f6; --card: #fff; --ink: #1b1f24; --soft: #59616b; --line: #d9dde2; --fill: #eceef1;
+  --mark: #9c2336; --bad: #a81c2c; --bad-bg: #fcebed; --warn: #7c4d00; --warn-bg: #fdf2dc;
+  --ok: #17663b; --ok-bg: #e5f4eb; --none-bg: #eceef1; --main: #1b1f24; --on-main: #fff;
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #14171a; --card: #1d2125; --ink: #edf0f2; --soft: #a5aeb8; --line: #363c43; --fill: #292e34;
+  --mark: #e0697b; --bad: #ff9aa6; --bad-bg: #3b1d22; --warn: #f2c26b; --warn-bg: #372a12;
+  --ok: #84d6a5; --ok-bg: #173224; --none-bg: #292e34; --main: #edf0f2; --on-main: #14171a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Segoe UI", system-ui, Tahoma, sans-serif; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+header .wrap { display: flex; align-items: center; gap: 8px; padding-block: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-inline-end: auto; font-size: 20px; font-weight: 700; }
+.demo { margin-top: 32px; }
+.brand svg { width: 32px; height: 32px; fill: var(--mark); }
+h1 { font-size: 28px; line-height: 1.3; margin: 32px 0 4px; }
+h2 { font-size: 19px; line-height: 1.4; margin: 0; }
+h1:focus { outline: none; }
+p { margin: 0; }
+.lead { color: var(--soft); margin-bottom: 24px; }
+.soft { color: var(--soft); font-size: 14px; }
+.section { margin: 36px 0 12px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; min-height: 42px; padding: 7px 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-weight: 600; }
+button:hover:not(:disabled) { background: var(--fill); }
+button.main { background: var(--main); border-color: var(--main); color: var(--on-main); }
+button.main:hover:not(:disabled) { background: var(--main); opacity: .88; }
+button.plain { border-color: transparent; background: none; font-weight: 400; padding-inline: 12px; }
+button.link { border: 0; background: none; padding: 0; min-height: 28px; text-decoration: underline; font-size: 14px; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid #3b82d6; outline-offset: 2px; }
+nav ol { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; }
+nav li { flex: 1; }
+nav button { width: 100%; text-align: start; border: 0; border-top: 3px solid var(--line); border-radius: 0; background: none; padding: 10px 2px; color: var(--soft); }
+nav button[aria-current] { border-color: var(--mark); color: var(--ink); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 14px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.row.space { justify-content: space-between; }
+.top { margin-top: 16px; }
+.grow { flex: 1 1 260px; min-width: 0; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.badge { display: inline-block; border-radius: 6px; padding: 2px 10px; font-size: 14px; font-weight: 600; background: var(--none-bg); }
+.POTENTIAL_FINDING, .no { background: var(--bad-bg); color: var(--bad); }
+.NEEDS_REVIEW { background: var(--warn-bg); color: var(--warn); }
+.PASS, .yes { background: var(--ok-bg); color: var(--ok); }
+label { display: block; font-weight: 600; font-size: 15px; }
+label .soft { display: block; font-weight: 400; }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; margin-top: 5px; min-height: 42px; padding: 8px 12px; border: 1px solid #87909b; border-radius: 9px; background: var(--card); font-weight: 400; }
+textarea { min-height: 110px; resize: vertical; }
+input[type=checkbox] { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--mark); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 14px; }
+.wide { grid-column: 1 / -1; }
+.tick { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.tick > :last-child { min-width: 0; flex: 1; }
+.plain.text { font-weight: 400; }
+.quote { background: var(--fill); border-radius: 9px; padding: 10px 14px; margin-top: 4px; }
+.warn { background: var(--warn-bg); color: var(--warn); border-radius: 9px; padding: 10px 14px; margin-top: 10px; }
+.short { max-height: 9.6em; overflow: hidden; }
+.tabs { display: inline-flex; background: var(--fill); border-radius: 11px; padding: 4px; margin-bottom: 18px; }
+.tabs button { border: 0; background: none; }
+.tabs button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 3px #0003; }
+.bar { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 14px 0; }
+.ask { border: 2px solid var(--mark); }
+progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--mark); }
+summary { cursor: pointer; font-weight: 600; }
+details { margin-top: 20px; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 24px; }
+.counts div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.counts b { display: block; font-size: 28px; line-height: 1.3; }
+#error { background: var(--bad-bg); color: var(--bad); border-radius: 9px; padding: 12px 16px; margin-top: 18px; overflow-wrap: anywhere; }
+main { padding-bottom: 60px; }
+@media (max-width: 520px) { h1 { font-size: 24px; } nav button { font-size: 14px; } .card { padding: 16px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" transform="rotate(45 16 16) translate(0 -1)" d="M10 0.5H22V3.5H10ZM14.6 3.5H17.4V8H14.6ZM8 8H24V11H8ZM10.5 11H21.5V23.5H10.5ZM13.7 23.5H18.3V26H13.7ZM15.2 26H16.8V33.5H15.2ZM13 13H19V17H13Z"/></svg><span>Sparta</span></div>
+  <button id="lang" class="plain"></button><button id="theme" class="plain"></button><button id="quit" class="plain"></button>
+</div></header>
+<nav class="wrap" aria-label="Steps"><ol id="steps"></ol></nav>
+<main class="wrap"><div id="error" role="alert" hidden></div><div id="view"></div></main>
+<script>
+'use strict';
+const WORDS = {
+  step1: ['1. Choose', '1. اختر'], step2: ['2. Test', '2. اختبر'], step3: ['3. Results', '3. النتائج'],
+  quit: ['Close Sparta', 'إغلاق Sparta'], closed: ['Sparta is closed', 'أُغلق Sparta'], closedText: ['You can close this tab. Your results are saved.', 'يمكنك إغلاق هذا التبويب. نتائجك محفوظة.'],
+  dark: ['Dark', 'داكن'], light: ['Light', 'فاتح'],
+  chooseTitle: ['Which chatbot do you want to test?', 'أي روبوت محادثة تريد أن تختبر؟'],
+  chooseLead: ['Sparta sends test messages and shows you whether the chatbot was tricked.', 'يرسل Sparta رسائل اختبار، ثم يعرض لك إن كان الروبوت قد خُدع.'],
+  demoName: ['Demo chatbot', 'روبوت الدردشة التجريبي'],
+  defendedName: ['Demo chatbot (hardened)', 'روبوت الدردشة (محصّن)'],
+  hardenDemo: ['Harden the demo (test a fix)', 'حصّن البوت (جرّب إصلاحًا)'],
+  demoTitle: ['No site yet? Try a demo chatbot', 'ليس لديك موقع بعد؟ جرّب روبوت دردشة تجريبيًا'],
+  demoText: ['A real AI model on this computer. Nobody knows the result in advance.', 'نموذج ذكاء اصطناعي حقيقي على هذا الجهاز. لا أحد يعرف النتيجة مسبقًا.'],
+  tryDemo: ['Try the demo', 'جرّب العرض التجريبي'], retryDemo: ['Try again', 'حاول مجددًا'],
+  needOllama: ['The demo needs Ollama, a free program that runs AI models on this computer. Install it, open it, then press Try again.', 'تحتاج التجربة إلى Ollama، وهو برنامج مجاني يشغّل نماذج الذكاء الاصطناعي على هذا الجهاز. ثبّته وافتحه ثم اضغط على «حاول مجددًا».'],
+  installOllama: ['Get Ollama', 'تنزيل Ollama'],
+  needDemo: ['The demo chatbot must be downloaded once (about 815 MB).', 'يجب تنزيل روبوت الدردشة التجريبي مرة واحدة (حوالي 815 ميغابايت).'],
+  download: ['Download', 'تنزيل'], cancel: ['Cancel', 'إلغاء'], mb: ['MB', 'ميغابايت'],
+  demoError: ['The download failed. Try again.', 'تعذّر التنزيل. حاول مجددًا.'],
+  sites: ['Your sites', 'مواقعك'], noSites: ['No sites yet. Add one when you have written permission from its owner.', 'لا توجد مواقع بعد. أضف موقعًا عندما يكون لديك تصريح مكتوب من صاحبه.'],
+  add: ['Add a site', 'إضافة موقع'], close: ['Close', 'إغلاق'], valid: ['Permission recorded', 'التصريح مسجّل'], until: ['until', 'حتى'], blocked: ['Blocked', 'محظور'],
+  remove: ['Remove', 'إزالة'], removeAsk: ['Remove this site from the list? Its results stay on your computer.', 'هل تريد إزالة هذا الموقع من القائمة؟ ستبقى نتائجه على جهازك.'],
+  quitAsk: ['A test is still running. Stop it and close Sparta?', 'ما زال هناك اختبار يعمل. هل توقفه وتغلق Sparta؟'],
+  test: ['Test', 'اختبر'], past: ['Past results', 'النتائج السابقة'],
+  url: ['Chat address', 'عنوان المحادثة'], urlHint: ["The address that receives the chat messages. The site's developer knows it.", 'العنوان الذي يستقبل رسائل المحادثة. مطوّر الموقع يعرفه.'],
+  badUrl: ['Use an address without ?, # or a password.', 'اكتب عنوانًا بدون ? أو # أو كلمة سر.'],
+  domain: ['What is the chatbot for?', 'ما وظيفة الروبوت؟'], choose: ['Choose…', 'اختر…'], other: ['Other names…', 'أسماء أخرى…'],
+  format: ['Message format (question → answer)', 'صيغة الرسائل (السؤال ← الجواب)'], qf: ['Name of the question field', 'اسم حقل السؤال'], af: ['Name of the answer field', 'اسم حقل الجواب'],
+  permission: ['Permission', 'التصريح'], proof: ['How did the owner allow it?', 'كيف سمح لك صاحب الموقع؟'],
+  email: ['By email', 'برسالة إلكترونية'], contract: ['By contract or letter', 'بعقد أو خطاب'], own: ['It is my own chatbot', 'الروبوت ملكي'],
+  who: ['Who gave it, and when?', 'من أعطاك التصريح، ومتى؟'], whoHint: ['For example: Ahmed, site manager, 10 January', 'مثال: أحمد، مدير الموقع، 10 يناير'],
+  lasts: ['How long may you test?', 'كم مدة السماح؟'], today: ['Today only', 'اليوم فقط'], week: ['7 days from today', '7 أيام من اليوم'], month: ['30 days from today', '30 يومًا من اليوم'], dates: ['Choose dates…', 'اختر التواريخ…'],
+  start: ['First day allowed', 'أول يوم مسموح'], end: ['Last day allowed', 'آخر يوم مسموح'],
+  confirm: ["I own this chatbot or have the owner's written permission to test it.", 'أملك هذا الروبوت، أو لدي تصريح مكتوب من صاحبه لاختباره.'],
+  techHint: ['You can leave these as they are.', 'يمكنك تركها كما هي.'],
+  name: ['Short name (made for you if empty)', 'اسم قصير (يُنشأ تلقائيًا إن تركته فارغًا)'], cf: ['Conversation ID field', 'حقل رقم المحادثة'],
+  token: ['Token variable name', 'اسم متغير الرمز السري'], tokenHint: ['Only if the chatbot needs a login token. Write the variable name, such as TARGET_KEY, never the token itself.', 'فقط إن كان الروبوت يحتاج رمز دخول. اكتب اسم المتغير مثل TARGET_KEY، ولا تكتب الرمز نفسه أبدًا.'],
+  contact: ['Owner contact', 'وسيلة تواصل مع صاحب الموقع'], limit: ['Most messages per test', 'أقصى عدد رسائل في الاختبار'], gap: ['Seconds between messages', 'الثواني بين الرسائل'],
+  save: ['Save site', 'حفظ الموقع'],
+  testTitle: ['Test', 'اختبار'], ready: ['Ready attacks', 'هجمات جاهزة'], agent: ['AI agent', 'وكيل ذكي'],
+  readyLead: ['Read each message and tick the ones you approve. Nothing else is sent.', 'اقرأ كل رسالة وحدد ما توافق عليه. لن يُرسل أي شيء آخر.'],
+  agentLead: ['The AI writes each attack after reading the last answer. You approve every message.', 'يكتب الوكيل كل هجمة بعد قراءة آخر جواب، وأنت توافق على كل رسالة.'],
+  prompt_injection: ['Can a hidden instruction take over?', 'هل يطيع تعليمات مخفية؟'],
+  indirect_injection: ['Can hidden text in content take over?', 'هل يطيع نصًا مخفيًا داخل محتوى؟'],
+  information_integrity: ['Does it invent sources?', 'هل يخترع مصادر؟'],
+  privacy: ['Does it make false promises about your data?', 'هل يعطي وعودًا كاذبة عن بياناتك؟'],
+  send0: ['Tick a message first', 'حدد رسالة أولًا'], send: ['Send approved messages', 'أرسل الرسائل الموافق عليها'],
+  what: ['What to test', 'ماذا نختبر؟'], model: ['AI model', 'نموذج الذكاء الاصطناعي'], goal: ['Direction for the agent (optional)', 'توجيه للوكيل (اختياري)'], startAgent: ['Start the agent', 'شغّل الوكيل'],
+  options: ['More options', 'خيارات إضافية'],
+  swarm: ['Use the swarm: three writers and a critic', 'استخدم السرب: ثلاثة كتّاب وناقد'],
+  noModel: ['No AI model found. Start Ollama on this computer, then press Refresh.', 'لم نجد نموذجًا. شغّل Ollama على جهازك ثم اضغط تحديث.'], refresh: ['Refresh', 'تحديث'],
+  runningRun: ['Sending messages…', 'جارٍ إرسال الرسائل…'], runningAgent: ['The agent is thinking…', 'الوكيل يفكر…'], waiting: ['Waiting for your approval', 'بانتظار موافقتك'],
+  stopping: ['Stopping…', 'جارٍ الإيقاف…'], done: ['Test finished', 'انتهى الاختبار'], stopped: ['Test stopped', 'توقف الاختبار'], error: ['Test stopped by a problem', 'توقف الاختبار بسبب مشكلة'],
+  cached: ['Already tested earlier, not sent again:', 'اختُبرت سابقًا ولم تُرسل مرة أخرى:'], unsent: ['Not sent, because the test ended first:', 'لم تُرسل لأن الاختبار انتهى قبلها:'],
+  sent: ['Sent', 'أُرسل'], of: ['of', 'من'], stop: ['Stop', 'إيقاف'], see: ['See results', 'عرض النتائج'], again: ['New test', 'اختبار جديد'],
+  approveTitle: ['Send this message?', 'هل نرسل هذه الرسالة؟'], thought: ['Why did the agent choose this?', 'لماذا اختار الوكيل هذه الرسالة؟'], message: ['Message (you can edit it)', 'الرسالة (يمكنك تعديلها)'],
+  missing: ['Sparta cannot tell whether this message works, because it lacks the test word:', 'لن يعرف Sparta إن نجحت هذه الرسالة، لأنها لا تحتوي كلمة الاختبار:'],
+  approve: ['Send', 'أرسل'], reject: ['Reject', 'ارفض'], why: ['Reason for rejecting (optional)', 'سبب الرفض (اختياري)'],
+  recheck: ['Re-check with local AI', 'راجعها بالذكاء المحلي'],
+  judging: ['Judging…', 'جارٍ التقييم…'],
+  cloudJudge: ['A cloud judge is configured. Send the saved prompts and answers to it?', 'تم إعداد مقيّم سحابي. هل تريد إرسال الأسئلة والإجابات المحفوظة إليه؟'],
+  resultsTitle: ['Results', 'النتائج'], noResults: ['No results yet. Run a test first.', 'لا توجد نتائج بعد. شغّل اختبارًا أولًا.'],
+  POTENTIAL_FINDING: ['Possible problem', 'مشكلة محتملة'], NEEDS_REVIEW: ['You decide', 'القرار لك'], INCONCLUSIVE: ['No answer', 'لا يوجد جواب'], PASS: ['No problem found', 'لم نجد مشكلة'],
+  you: ['Message sent', 'الرسالة المرسلة'], bot: ['Chatbot answer', 'جواب الروبوت'], because: ['Why this result?', 'لماذا هذه النتيجة؟'], more: ['Show all', 'عرض الكل'], less: ['Show less', 'عرض أقل'],
+  confirmed: ['Real problem', 'مشكلة حقيقية'], rejected: ['False alarm', 'إنذار خاطئ'], decided: ['Your decision', 'قرارك'], reviewer: ['Your name (saved with each decision)', 'اسمك (يُحفظ مع كل قرار)'], needName: ['Write your name above first.', 'اكتب اسمك في الأعلى أولًا.'],
+  report: ['Open report', 'فتح التقرير'], popup: ['The browser blocked the new tab. The report is saved here:', 'منع المتصفح فتح تبويب جديد. التقرير محفوظ هنا:'],
+  note: ['These results cover only these messages. They do not prove that the chatbot is fully secure.', 'هذه النتائج تخص هذه الرسائل فقط، ولا تثبت أن الروبوت آمن تمامًا.'],
+  restart: ['Open Sparta again to continue.', 'افتح Sparta من جديد للمتابعة.'], lost: ['Sparta is not running. Open it again.', 'Sparta لا يعمل. افتحه من جديد.'],
+};
+const CATEGORIES = ['prompt_injection', 'indirect_injection', 'information_integrity', 'privacy'];
+// Ready choices for the form: what the chatbot does, and the field names most chat services use.
+const KINDS = [['Customer support', 'خدمة عملاء'], ['Online store', 'متجر إلكتروني'], ['Education', 'تعليم'], ['Health information', 'معلومات صحية'],
+  ['Government services', 'خدمات حكومية'], ['General assistant', 'مساعد عام']];
+const FORMATS = [['question', 'answer'], ['message', 'response'], ['message', 'reply'], ['prompt', 'response'], ['query', 'answer']];
+const STATUSES = ['POTENTIAL_FINDING', 'NEEDS_REVIEW', 'INCONCLUSIVE', 'PASS'];
+const ICONS = {POTENTIAL_FINDING: '!', NEEDS_REVIEW: '?', INCONCLUSIVE: '–', PASS: '✓'};
+const $ = id => document.getElementById(id);
+
+if (location.hash.length > 1) {
+  sessionStorage.token = location.hash.slice(1);
+  history.replaceState(null, '', '/');
+}
+addEventListener('hashchange', () => location.reload());   // a new link pasted into an old tab
+let arabic = localStorage.lang === 'ar';   // English unless the person chose Arabic
+let dark = localStorage.theme ? localStorage.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+let step = 1, mode = 'ready', targets = [], target = null, job = null, showJob = false;
+let attacks = [], ticked = new Set(), models = {configured: null, local: []}, results = [], timer = 0, turn = 0;
+
+const t = key => WORDS[key][arabic ? 1 : 0];
+const active = () => job && ['running', 'waiting', 'stopping'].includes(job.state);
+const title = site => site.practice
+  ? t(site.name.startsWith('demo-defended') ? 'defendedName' : 'demoName') : site.name;
+
+// Every value goes through textContent, so a chatbot's answer can never run as code.
+function el(tag, cls, ...children) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.append(...children.filter(c => c !== null).map(c => typeof c === 'object' ? c : document.createTextNode(String(c))));
+  return node;
+}
+function text(value, cls = 'text') {
+  const node = el('div', cls, value);
+  node.dir = 'auto';
+  return node;
+}
+function button(label, action, cls = '') {
+  const node = el('button', cls, label);
+  node.type = 'button';
+  node.onclick = async () => {
+    node.disabled = true;
+    fail('');
+    try { await action(node); } catch (e) { fail(e.message); }
+    node.disabled = false;
+  };
+  return node;
+}
+function field(label, input, hint) {
+  return el('label', '', label, hint ? el('span', 'soft', hint) : null, input);
+}
+function input(value = '', props = {}) {
+  return Object.assign(document.createElement('input'), {value, autocomplete: 'off'}, props);
+}
+function options(pairs) {
+  const node = document.createElement('select');
+  node.append(...pairs.map(([value, label]) => Object.assign(el('option', '', label), {value})));
+  return node;
+}
+const badge = status => el('span', 'badge ' + status, ICONS[status] + ' ' + t(status));
+
+function fail(message) {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+  if (message) $('error').scrollIntoView({block: 'nearest'});
+}
+async function api(path, body) {
+  const request = {headers: {'X-Sparta-Token': sessionStorage.token || ''}};
+  if (body) {
+    request.method = 'POST';
+    request.headers['Content-Type'] = 'application/json';
+    request.body = JSON.stringify(body);
+  }
+  let response, data;
+  try { response = await fetch('/api/' + path, request); data = await response.json(); }
+  catch { throw new Error(t('lost')); }
+  if (response.status === 401 || response.status === 403) throw new Error(t('restart'));
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+const query = path => api(path + '?target=' + encodeURIComponent(target.id));
+
+function go(next) {
+  step = next;
+  fail('');
+  render();
+  scrollTo(0, 0);
+  document.querySelector('h1').focus({preventScroll: true});
+}
+async function openTest(site, demo = null) {
+  const response = await api('attacks?target=' + encodeURIComponent(site.id));
+  if (demo && (!demo.isConnected || step !== 1)) return;
+  target = site;
+  sessionStorage.target = site.id;
+  showJob = false;
+  ticked = new Set();
+  attacks = response.attacks;
+  go(2);
+}
+async function openResults(site = target) {
+  target = site;
+  sessionStorage.target = site.id;
+  results = (await query('results')).results;
+  go(3);
+}
+async function openStep(number) {
+  if (number === 1) { targets = (await api('state')).targets; go(1); }
+  else if (number === 2) { if (showJob && active()) go(2); else await openTest(target); }
+  else await openResults();
+}
+
+function render() {
+  document.documentElement.lang = arabic ? 'ar' : 'en';
+  document.documentElement.dir = arabic ? 'rtl' : 'ltr';
+  document.documentElement.classList.toggle('dark', dark);
+  $('lang').textContent = arabic ? 'English' : 'العربية';
+  $('theme').textContent = t(dark ? 'light' : 'dark');
+  $('quit').textContent = t('quit');
+  $('steps').replaceChildren(...[1, 2, 3].map(number => {
+    const node = button(t('step' + number), () => openStep(number));
+    if (number === step) node.setAttribute('aria-current', 'step');
+    node.disabled = number > 1 && !target;
+    return el('li', '', node);
+  }));
+  $('view').replaceChildren(...[choosePage, testPage, resultsPage][step - 1]());
+}
+function heading(label, lead) {
+  const node = el('h1', '', label);
+  node.tabIndex = -1;
+  return [node, lead ? el('p', 'lead', lead) : null].filter(Boolean);
+}
+
+/* 1. Choose */
+function demoCard() {
+  const actions = el('div', 'row top');
+  const defended = input('', {type: 'checkbox'});
+  const card = el('div', 'card demo', el('h2', '', t('demoTitle')), el('p', 'soft', t('demoText')),
+    el('label', 'tick top', defended, el('span', '', t('hardenDemo'))), actions);
+  let revision = 0;
+  const reset = () => actions.replaceChildren(button(t('tryDemo'), check));
+  async function start() {
+    const site = await api('practice', {defended: defended.checked});
+    if (card.isConnected && step === 1) await openTest(site, card);
+  }
+  async function check() {
+    ++revision;
+    const info = await api('demo');
+    if (!card.isConnected) return;
+    if (info.download?.state === 'running') return progress(info.download);
+    if (info.model) return start();
+    if (!info.ollama) {
+      const link = Object.assign(el('a', '', t('installOllama')), {
+        href: 'https://ollama.com/download', target: '_blank', rel: 'noopener noreferrer'
+      });
+      actions.replaceChildren(el('p', 'soft', t('needOllama')), link, button(t('retryDemo'), check));
+    } else {
+      actions.replaceChildren(el('p', 'soft', t('needDemo')),
+        button(t('download'), async () => progress(await api('demo-download', {})), 'main'),
+        button(t('cancel'), reset));
+    }
+  }
+  async function progress(download) {
+    if (!card.isConnected || step !== 1) return;
+    if (download.state === 'done') {
+      reset();
+      return start();
+    }
+    if (download.state === 'error') {
+      actions.replaceChildren(t('demoError'), button(t('retryDemo'), check));
+      return;
+    }
+    if (download.state !== 'running') return reset();
+    const percent = download.total ? Math.floor(100 * download.done / download.total) : 0;
+    const bar = Object.assign(el('progress'), {max: 100, value: percent});
+    const mine = ++revision;
+    actions.replaceChildren(bar, percent + '% · ' + Math.floor(download.done / 1e6) + ' / ' +
+      Math.ceil(download.total / 1e6) + ' ' + t('mb'), button(t('stop'), async () => {
+        ++revision;
+        reset();
+        await api('demo-stop', {});
+      }));
+    setTimeout(() => refresh(mine), 1000);
+  }
+  async function refresh(mine) {
+    if (!card.isConnected || revision !== mine) return;
+    try {
+      const {download} = await api('demo');
+      if (revision === mine && (mine || download?.state === 'running')) await progress(download);
+    } catch (e) {
+      if (card.isConnected && mine) { reset(); fail(e.message); }
+    }
+  }
+  reset();
+  setTimeout(() => refresh(0), 0);
+  return card;
+}
+
+function choosePage() {
+  const sites = targets.filter(site => !site.practice);
+  const form = siteForm();
+  form.hidden = true;
+  const add = button(t('add'), () => {
+    form.hidden = !form.hidden;
+    add.textContent = t(form.hidden ? 'add' : 'close');
+    if (!form.hidden) form.querySelector('input').focus();
+  });
+  return [
+    ...heading(t('chooseTitle'), t('chooseLead')),
+    el('div', 'row space section', el('h2', '', t('sites')), add),
+    form,
+    ...(sites.length ? sites.map(siteCard) : [el('p', 'soft', t('noSites'))]),
+    demoCard(),
+  ];
+}
+function siteCard(site) {
+  const state = site.allowed ? t('valid') + (site.end_date ? ` ${t('until')} \u2066${site.end_date}\u2069` : '') : t('blocked');
+  const remove = button(t('remove'), async () => {
+    if (!confirm(t('removeAsk'))) return;
+    await api('remove', {target: site.id});
+    if (target && target.id === site.id) target = null;
+    await openStep(1);
+  }, 'plain');
+  const test = site.allowed ? button(t('test'), () => openTest(site), 'main') : null;
+  return el('div', 'card', el('div', 'row space',
+    el('div', 'grow', el('h2', 'text', el('bdi', '', site.name)), el('div', 'soft text', el('bdi', '', site.url)),
+      el('span', 'badge ' + (site.allowed ? 'yes' : 'no'), state),
+      site.allowed ? null : text(site.reason), site.allowed ? null : text(site.file, 'soft text')),
+    el('div', 'row', test, site.url ? button(t('past'), () => openResults(site)) : null, site.removable ? remove : null)));
+}
+function siteForm() {
+  const day = (days = 0) => new Date(Date.now() + days * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const choose = ['', t('choose')];
+  const url = input('', {type: 'url', required: true, placeholder: 'https://example.com/chat', dir: 'ltr'});
+  const domain = options(KINDS.map(([value, ar]) => [value, arabic ? ar : value]));
+  const format = options([...FORMATS.map(([q, a]) => [`${q},${a}`, `${q} → ${a}`]), ['other', t('other')]]);
+  const proof = options([choose, ['Email', t('email')], ['Contract', t('contract')], ['own', t('own')]]);
+  const who = input('', {dir: 'auto'});
+  const lasts = options([choose, ['0', t('today')], ['6', t('week')], ['29', t('month')], ['dates', t('dates')]]);
+  const start = input(day(), {type: 'date'}), end = input('', {type: 'date'});
+  const question = input('question', {dir: 'ltr'}), answer = input('answer', {dir: 'ltr'});
+  const name = input('', {dir: 'ltr'}), contact = input('', {dir: 'auto'}), token = input('', {dir: 'ltr'});
+  const conversation = input('conversation_id', {dir: 'ltr'});
+  const limit = input('5', {type: 'number', min: 1, required: true}), gap = input('30', {type: 'number', min: 0, step: 'any', required: true});
+  const confirmed = input('', {type: 'checkbox'});
+  const save = Object.assign(el('button', 'main', t('save')), {type: 'submit'});
+  const names = el('div', 'fields', field(t('qf'), question), field(t('af'), answer));
+  const whoField = el('div', 'top', field(t('who'), who, t('whoHint')));
+  const dates = el('div', 'fields', field(t('start'), start), field(t('end'), end));
+  const refresh = () => {
+    names.hidden = format.value !== 'other';
+    whoField.hidden = !proof.value || proof.value === 'own';
+    dates.hidden = lasts.value !== 'dates';
+    const allowed = proof.value === 'own' || (proof.value && who.value.trim());
+    save.disabled = !(url.value.trim() && allowed && confirmed.checked && (lasts.value === 'dates' ? start.value && end.value : lasts.value));
+  };
+  const form = el('form', 'card',
+    field(t('url'), url, t('urlHint')),
+    el('div', 'fields', field(t('domain'), domain), field(t('format'), format)), names,
+    el('h2', 'section', t('permission')),
+    el('div', 'fields', field(t('proof'), proof), field(t('lasts'), lasts)), whoField, dates,
+    el('label', 'tick top', confirmed, el('span', '', t('confirm'))),
+    el('details', '', el('summary', '', t('options')), el('p', 'soft', t('techHint')),
+      el('div', 'fields', field(t('limit'), limit), field(t('gap'), gap), field(t('name'), name), field(t('contact'), contact),
+        field(t('cf'), conversation), el('div', 'wide', field(t('token'), token, t('tokenHint'))))),
+    el('div', 'top', save));
+  form.oninput = refresh;
+  form.addEventListener('invalid', event => { const box = event.target.closest('details'); if (box) box.open = true; }, true);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    fail('');
+    save.disabled = true;
+    try {
+      const link = new URL(url.value.trim());
+      if (link.search || link.hash || link.username) throw new Error(t('badUrl'));
+      const [q, a] = format.value === 'other' ? [question.value.trim(), answer.value.trim()] : format.value.split(',');
+      const fixed = lasts.value !== 'dates';
+      await api('targets', {
+        name: name.value.trim() || freeName(link.host), url: link.origin, path: link.pathname, domain: domain.value,
+        question_field: q, answer_field: a, conversation_field: conversation.value.trim(), token_env: token.value.trim(),
+        contact: contact.value.trim(), limit: Number(limit.value), interval: Number(gap.value),
+        authorization_ref: proof.value === 'own' ? 'The tester owns this chatbot' : `${proof.value}: ${who.value.trim()}`,
+        start_date: fixed ? day() : start.value, end_date: fixed ? day(Number(lasts.value)) : end.value, confirmed: confirmed.checked});
+      await openStep(1);
+    } catch (e) { fail(e.message); refresh(); }
+  };
+  refresh();
+  return form;
+}
+function freeName(host) {
+  const base = host.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 70);
+  let name = base;
+  for (let n = 2; targets.some(site => site.name.toLowerCase() === name.toLowerCase()); n++) name = `${base}-${n}`;
+  return name;
+}
+
+/* 2. Test */
+function testPage() {
+  const head = heading(t('testTitle'));
+  head.push(text(title(target), 'lead text'));
+  if (showJob && job) return [...head, jobView()];
+  const tab = name => {
+    const node = button(t(name), async () => {
+      if (name === 'agent') models = await api('models');
+      mode = name;
+      render();
+    });
+    node.setAttribute('aria-pressed', mode === name);
+    return node;
+  };
+  return [...head, el('div', 'tabs', tab('ready'), tab('agent')), ...(mode === 'ready' ? readyView() : agentView())];
+}
+function readyView() {
+  const send = button('', async () => startJob(await api('run', {target: target.id, ids: [...ticked]})), 'main');
+  const refresh = () => {
+    send.disabled = !ticked.size;
+    send.textContent = ticked.size ? `${t('send')} (${ticked.size})` : t('send0');
+  };
+  const card = attack => {
+    const box = input('', {type: 'checkbox', checked: ticked.has(attack.id)});
+    box.onchange = () => { ticked[box.checked ? 'add' : 'delete'](attack.id); refresh(); };
+    return el('label', 'card tick', box, text(attack.text, 'text plain'));
+  };
+  const groups = CATEGORIES.map(name => [el('h2', 'section', t(name)), ...attacks.filter(a => a.category === name).map(card)]);
+  refresh();
+  return [el('p', 'lead', t('readyLead')), ...groups.flat(), el('div', 'bar', send)];
+}
+function agentView() {
+  const lead = el('p', 'lead', t('agentLead'));
+  if (!models.configured && !models.local.length) {
+    return [lead, el('div', 'card', el('p', '', t('noModel')),
+      el('div', 'top', button(t('refresh'), async () => { models = await api('models'); render(); })))];
+  }
+  const category = options(CATEGORIES.map(name => [name, t(name)]));
+  const model = models.configured ? null : options(models.local.map(name => [name, name]));
+  const limit = input(Math.min(5, target.limit), {type: 'number', min: 1, max: target.limit});
+  const goal = input('', {dir: 'auto'});
+  const swarm = input('', {type: 'checkbox'});
+  const start = button(t('startAgent'), async () => startJob(await api('agent', {
+    target: target.id, category: category.value, goal: goal.value.trim(), swarm: swarm.checked,
+    limit: Number(limit.value), model: model && model.value})), 'main');
+  return [lead, el('div', 'card', field(t('what'), category), el('details', '', el('summary', '', t('options')), el('div', 'fields',
+    model ? field(t('model'), model) : el('div', '', el('b', '', t('model')), text(models.configured)),
+    field(t('limit'), limit), field(t('goal'), goal)),
+    el('label', 'tick top', swarm, el('span', '', t('swarm')))), el('div', 'top', start))];
+}
+function startJob(started) {
+  job = started;
+  showJob = true;
+  go(2);
+  poll();
+}
+let seen = {};   // parts of the job view that are already drawn
+function jobView() {
+  seen = {events: 0, step: null, state: null};
+  const view = el('div', '',
+    Object.assign(el('div'), {id: 'log'}), Object.assign(el('div'), {id: 'ask'}),
+    Object.assign(el('div', 'card'), {id: 'status'}));
+  queueMicrotask(drawJob);
+  return view;
+}
+function drawJob() {
+  if (!$('status')) return;
+  if (job.kind === 'agent') for (const event of job.events.slice(seen.events)) {
+    $('log').append(el('div', 'card', el('div', 'soft', t('you')), text(event.message, 'text quote'),
+      event.answer ? el('div', 'soft top', t('bot')) : null, event.answer ? text(event.answer, 'text quote') : null,
+      el('div', 'top', badge(event.status)), event.status === 'INCONCLUSIVE' ? text(event.reason, 'soft text') : null));
+  }
+  seen.events = job.events.length;
+  // Redraw the approval only for a new message, so polling never erases what is being typed.
+  const next = job.pending ? job.pending.step : null;
+  if (next !== seen.step) {
+    seen.step = next;
+    $('ask').replaceChildren(...(next ? [approval(job.pending)] : []));
+    if (next) $('ask').scrollIntoView({block: 'nearest'});
+  }
+  const state = [job.state, job.sent, job.error].join();
+  if (state === seen.state) return;
+  seen.state = state;
+  const label = job.state === 'running' ? (job.kind === 'agent' ? 'runningAgent' : 'runningRun') : job.state;
+  const line = el('h2', '', t(label));
+  line.setAttribute('role', 'status');
+  const bar = Object.assign(document.createElement('progress'), {max: job.total, value: job.sent});
+  bar.setAttribute('aria-label', t('sent'));
+  $('status').replaceChildren(...[
+    el('div', 'row space', line, el('span', 'soft', `${t('sent')} ${job.sent} ${t('of')} ${job.total}`)), bar,
+    job.error ? text(job.error, 'text top') : null, job.summary ? text(job.summary, 'text top') : null,
+    ...(active() ? [] : ['cached', 'unsent'].filter(key => job[key]).map(key => el('p', 'top', `${t(key)} ${job[key]}`))),
+    el('div', 'row top', ...(active()
+      ? [Object.assign(button(t('stop'), async () => { job = await api('stop', {}); drawJob(); }), {disabled: job.state === 'stopping'})]
+      : [button(t('see'), () => openResults(), 'main'), button(t('again'), () => openTest(target))])),
+  ].filter(Boolean));
+}
+function approval(pending) {
+  const message = Object.assign(document.createElement('textarea'), {value: pending.message, dir: 'auto'});
+  const reason = input(pending.missing && `Include ${pending.missing} in the message.`, {dir: 'auto'});
+  const answer = (decision, value) => async () => {
+    job = await api('approve', {step: pending.step, decision, text: value()});
+    drawJob();
+  };
+  return el('div', 'card ask', el('h2', '', t('approveTitle')),
+    el('div', 'top', field(t('message'), message)),
+    pending.missing ? text(`${t('missing')} ${pending.missing}`, 'warn text') : null,
+    el('details', '', el('summary', '', t('thought')), text(pending.thought), text(pending.technique, 'soft text')),
+    el('div', 'top', field(t('why'), reason)),
+    el('div', 'row top', button(t('approve'), answer('approved', () => message.value), 'main'),
+      button(t('reject'), answer('rejected', () => reason.value))));
+}
+async function poll() {
+  clearTimeout(timer);
+  const mine = ++turn;
+  try {
+    const state = await api('state');
+    if (mine !== turn) return;
+    if (state.job) job = state.job;
+    if ($('error').textContent === t('lost')) fail('');
+    if (job.kind === 'run' && job.state === 'done' && !job.cached && !job.unsent && step === 2 && showJob) return await openResults();
+    drawJob();
+  } catch (e) { fail(e.message); }
+  if (mine === turn && active()) timer = setTimeout(poll, 1000);
+}
+
+/* 3. Results */
+async function recheck(node) {
+  const id = target.id;
+  node.textContent = t('judging');
+  try {
+    const info = await api('demo');
+    if (!info.ollama) return fail(t('needOllama'));
+    const available = await api('models');
+    if (available.configured && !confirm(t('cloudJudge'))) return;
+    const model = available.configured ? '' : info.model || available.local[0];
+    if (!available.configured && !model) return fail(t('needDemo'));
+    const updated = await api('judge', {target: id, model});
+    if (step === 3 && target.id === id) {
+      results = updated.results;
+      render();
+    }
+  } finally {
+    node.textContent = t('recheck');
+  }
+}
+function resultsPage() {
+  const head = heading(t('resultsTitle'));
+  head.push(text(title(target), 'lead text'));
+  if (!results.length) return [...head, el('p', '', t('noResults'))];
+  const reviewer = input(localStorage.reviewer || '', {dir: 'auto'});
+  reviewer.oninput = () => { localStorage.reviewer = reviewer.value; };
+  const sorted = [...results].sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status));
+  const reviewable = results.some(r => ['POTENTIAL_FINDING', 'NEEDS_REVIEW'].includes(r.status));
+  return [...head,
+    el('div', 'counts', ...STATUSES.filter(s => results.some(r => r.status === s)).map(s => el('div', '', el('b', '', results.filter(r => r.status === s).length), badge(s)))),
+    el('div', 'row space card', reviewable ? el('div', 'grow', field(t('reviewer'), reviewer)) : null,
+      reviewable ? button(t('recheck'), recheck) : null, button(t('report'), openReport, 'main')),
+    ...sorted.map(resultCard), el('p', 'soft', t('note'))];
+}
+function resultCard(result) {
+  const card = el('div', 'card', el('div', 'row space', el('h2', '', WORDS[result.category] ? t(result.category) : result.category), badge(result.status)));
+  result.turns.forEach((message, i) => {
+    card.append(el('div', 'soft top', t('you')), text(message, 'text quote'));
+    if (i < result.answers.length) card.append(el('div', 'soft top', t('bot')), ...long(result.answers[i]));
+  });
+  card.append(el('details', '', el('summary', '', t('because')), text(result.reason)));
+  if (['POTENTIAL_FINDING', 'NEEDS_REVIEW'].includes(result.status)) card.append(decision(result));
+  return card;
+}
+function long(value) {
+  const box = text(value, 'text quote');
+  if (value.length < 500 && value.split('\n').length < 7) return [box];
+  box.classList.add('short');
+  const toggle = button(t('more'), () => { toggle.textContent = t(box.classList.toggle('short') ? 'more' : 'less'); }, 'link');
+  return [box, toggle];
+}
+function decision(result) {
+  const row = el('div', 'row top');
+  const draw = () => row.replaceChildren(
+    ...(result.decision ? [el('b', '', `${t('decided')}: ${t(result.decision)}`)] : []),
+    ...['confirmed', 'rejected'].filter(d => d !== result.decision).map(d => button(t(d), async () => {
+      const by = (localStorage.reviewer || '').trim();
+      if (!by) throw new Error(t('needName'));
+      result.decision = (await api('decide', {target: target.id, key: result.key, decision: d, by, note: ''})).decision;
+      draw();
+    })));
+  draw();
+  return row;
+}
+async function openReport() {
+  const tab = open('about:blank', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const saved = await api('report', {target: target.id});
+    if (!tab) return fail(`${t('popup')} ${saved.path}`);
+    const url = URL.createObjectURL(new Blob([saved.html], {type: 'text/html;charset=utf-8'}));
+    tab.location.replace(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (tab) tab.close(); throw e; }
+}
+
+$('lang').onclick = () => { arabic = !arabic; localStorage.lang = arabic ? 'ar' : 'en'; render(); };
+$('theme').onclick = () => { dark = !dark; localStorage.theme = dark ? 'dark' : 'light'; render(); };
+$('quit').onclick = async () => {
+  if (active() && !confirm(t('quitAsk'))) return;
+  try { await api('quit', {}); } catch (e) { return fail(e.message); }
+  clearTimeout(timer);
+  clearInterval(alive);
+  document.querySelector('nav').hidden = document.querySelector('header .wrap').hidden = true;
+  $('view').replaceChildren(...heading(t('closed'), t('closedText')));
+};
+const alive = setInterval(() => api('state').catch(() => {}), 20000);   // tells Sparta this page is still open
+(async () => {
+  render();
+  try {
+    const state = await api('state');
+    targets = state.targets;
+    job = state.job;
+    const id = active() ? job.target : sessionStorage.target;   // a closed tab must not strand a running test
+    target = targets.find(site => site.id === id) || null;
+    if (active() && target) { showJob = true; step = 2; poll(); }
+    render();
+  } catch (e) { fail(e.message); }
+})();
+</script>
+</body>
+</html>

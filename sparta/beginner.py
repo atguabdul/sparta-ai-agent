@@ -41,11 +41,15 @@ def ask(label, default=""):
     return input(label + (f" [{default}]" if default else "") + ": ").strip() or default
 
 
-def initialize(output):
-    name = ask("Engagement name")
+def check_name(name):
     require(re.fullmatch("[A-Za-z0-9_-]{1,80}", name)
             and not re.fullmatch("CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", name, re.I),
             "Choose a non-reserved name with 1-80 letters, digits, underscores or hyphens.")
+
+
+def initialize(output):
+    name = ask("Engagement name")
+    check_name(name)
     path = Path(output or f"engagements/{name}.yaml")
     require(path.suffix.lower() in (".yaml", ".yml"), "Choose a .yaml or .yml output file.")
     require(not path.exists(), "File already exists. Choose another --output path.")

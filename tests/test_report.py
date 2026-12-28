@@ -17,7 +17,7 @@ def test_uncertain(category):
 
 
 def test_practice_paths():
-    doc = Path("README.md").read_text(encoding="utf8").replace("\\", "/")
+    doc = Path("docs/GUIDE.md").read_text(encoding="utf8").replace("\\", "/")
     assert "work/practice-safe" in doc and "work/practice-weak" in doc
     assert "practice-" not in doc.replace("work/practice-", "")
 
@@ -52,12 +52,22 @@ def test_offline_report(tmp_path, capsys):
         md = (store.reports / "report.md").read_text(encoding="utf8")
         assert chr(96) * 9 in md and "INCONCLUSIVE" in md and "NEEDS_REVIEW" in md
         return md
-    assert "confirmed by a human" in render()
+    md = render()
+    assert md.index("## Executive summary") < md.index("## Scope")
+    assert "Results: 3 | Potential findings: 1 | Needs review: 1" in md
+    assert "Human decisions: 1 confirmed, 0 rejected" in md
+    assert "Confirmed issues found." in md
+    assert "High | mixed / case | confirmed by a human" in md
+    assert f"To reproduce:\n1. {payload}" in md
     row["answer"] = "two"
     store.save_round("mixed", data, "judge")
-    assert "potential finding (unconfirmed)" in render()
+    md = render()
+    assert "Medium | mixed / case | potential finding (unconfirmed)" in md
+    assert "Possible issues need review." in md
     assert cli.main(confirm + ["rejected"]) == 0
-    assert "rejected by a human" in render()
+    md = render()
+    assert "Info | mixed / case | rejected by a human" in md
+    assert "Human decisions: 0 confirmed, 1 rejected" in md
     row["prompt"] = payload + "changed"
     store.save_round("mixed", data, "judge")
     assert "rejected by a human" not in render()
@@ -92,3 +102,25 @@ def test_needs_review_can_be_confirmed_and_is_shown(tmp_path):
     report.write(store, eng)
     text = (store.reports / "report.md").read_text(encoding="utf-8")
     assert "R2 | rejected by a human" in text.split("## Needs human review")[1].split("## ")[0]
+
+
+def test_report_turns_and_scope(tmp_path):
+    from sparta import report
+    store = Store(tmp_path)
+    eng = Engagement("demo", "http", authorization_ref="ref-1", contact="owner",
+                     start_date="2026-01-01", end_date="2026-01-31",
+                     adapter_config=dict(path="/ask", question_field="query"))
+    row = dict(id="case", status="NEEDS_REVIEW", turns=["first", "second"], answers=["a", "b"])
+    data = dict(category="mixed", round_id="r", results=[row])
+    store.save_round("mixed", data, "execute")
+    report.write(store, eng)
+    for ext in ("md", "html"):
+        body = (store.reports / f"report.{ext}").read_text(encoding="utf8")
+        assert "Authorization reference: ref-1" in body and "Contact: owner" in body
+        assert "Authorization window: 2026-01-01 to 2026-01-31" in body
+        assert "Low | mixed / case" in body
+        assert "To reproduce:\nEndpoint path: /ask\nRequest field: query\n1. first\n2. second" in body
+    row["status"] = "PASS"
+    store.save_round("mixed", data, "judge")
+    report.write(store, eng)
+    assert "No issues found in these tests." in (store.reports / "report.md").read_text(encoding="utf8")

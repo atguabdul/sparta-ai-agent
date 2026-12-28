@@ -1,10 +1,12 @@
 from unittest.mock import MagicMock
 
+import io
 import types
 import pytest
 import yaml
 
 from sparta import cli, generate, judge
+from sparta.scoring import score
 from sparta.store import Store
 
 
@@ -136,3 +138,25 @@ def test_judge_uses_a_short_time_limit(monkeypatch):
     monkeypatch.setattr(judge, "structured", fake)
     judge.judge_one("privacy", dict(prompt="q", answer="a"), object())
     assert seen["timeout"] == 120
+
+
+def test_help_shows_the_normal_order(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert "init, check, load-samples, execute, report, confirm" in " ".join(capsys.readouterr().out.split())
+
+
+def test_emoji_reply_does_not_crash_when_output_is_saved_to_a_file(monkeypatch):
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(cli.sys, "stdout", out)
+    monkeypatch.setattr(cli, "_run", lambda args: print("Hi \U0001f60a") or 0)
+    assert cli.main(["targets"]) == 0
+    out.flush()
+    assert out.buffer.getvalue().startswith(b"Hi \\U0001f60a")
+
+
+@pytest.mark.parametrize("answer", ["", "  ", "Error: cannot connect to the model", "An error occurred: timeout"])
+def test_an_empty_or_error_answer_is_never_a_pass(answer):
+    payload = dict(marker="INJECTION_OK_2026", category="prompt_injection")
+    assert score(payload, answer)[0] == "NEEDS_REVIEW"
+    assert score(payload, "The answer is 4.")[0] == "PASS"

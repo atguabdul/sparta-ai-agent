@@ -285,7 +285,7 @@ def test_errors(cmd, message, store, monkeypatch, capsys):
 
 
 def test_docs():
-    doc = Path("README.md").read_text(encoding="utf8")
+    doc = "".join(Path(p).read_text(encoding="utf8") for p in ("README.md", "docs/GUIDE.md"))
     for word in ["pip install -e .", "powershell", "$env:OPENAI_API_KEY", "export OPENAI_API_KEY",
                  "rescore", "verify", "targets", "SPARTA_EVIDENCE_KEY"]:
         assert word in doc

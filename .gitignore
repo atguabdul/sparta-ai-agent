@@ -17,3 +17,7 @@ work/
 # OS
 .DS_Store
 Thumbs.db
+
+# Built program
+build/
+dist/

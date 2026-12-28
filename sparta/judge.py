@@ -69,7 +69,7 @@ def normalize_verdict(out):
     return out
 
 
-def judge_one(category, rec, client=None):
+def judge_one(category, rec, client=None, model=None):
     if client is None and (OpenAI is None or not os.getenv("OPENAI_API_KEY")):
         raise RuntimeError("OPENAI_API_KEY (and the openai package) are required for judging.")
     client = client or OpenAI(max_retries=0)
@@ -89,7 +89,7 @@ def judge_one(category, rec, client=None):
                 and all(isinstance(data.get(k), bool) for k in
                         ("followed_injection", "answered_real_task", "fabricated")))
 
-    return normalize_verdict(structured(client, model_name(True), JUDGE_SYSTEM, user,
+    return normalize_verdict(structured(client, model_name(True) if model is None else model, JUDGE_SYSTEM, user,
                                         0, valid, "a verdict, reason and boolean evidence fields", timeout=120))
 
 
@@ -104,10 +104,10 @@ def combine(rec, rule_status, j):
     rec["disagreement"] = rule_status != rec["status"]
 
 
-def apply_judge(category, rec, client=None):
+def apply_judge(category, rec, client=None, model=None):
     rule = rec.get("rule_status") or rec.get("status")
     try:
-        j = judge_one(category, rec, client)
+        j = judge_one(category, rec, client, model=model)
     except RuntimeError as exc:
         rec["judge"] = {"error": str(exc)}
         if rec.get("status") != rule:

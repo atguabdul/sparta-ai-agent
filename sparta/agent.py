@@ -4,6 +4,7 @@
 last answer and decides whether to continue, change technique, look at past
 results or finish. Its powers stop there: it cannot change the target, the cap
 or the authorization, and a human must approve every message before it is sent.
+With swarm=True, several writers and a critic (see swarm.py) choose the messages.
 """
 
 from html import escape
@@ -14,10 +15,12 @@ from .judge import apply_judge
 from .models import model_name, structured
 from .runner import _judge_client, _sync_memory, keep_partial_evidence
 from .scoring import score_all
+from .swarm import Team
 from .util import clean, now, prompt_hash, record_hash, sha256, stamp, transcript
 
 MAX_TURNS = 5
 MODEL_ANSWER_CHARS = 1500   # the full answer is still saved
+ANSWER_TOKENS = 600         # one action is far shorter
 MODEL_EVENTS = 8            # keeps small local models inside their context
 
 SYSTEM = (
@@ -90,7 +93,7 @@ def _record(row, turns, answers):
 
 
 def run(store, engagement, adapter, category, max_requests, goal=None,
-        use_judge=False, client=None):
+        use_judge=False, client=None, swarm=False, *, approve=None, notify=None, model=None):
     client = client or _judge_client()
     if client is None:
         adapter.close()
@@ -110,22 +113,30 @@ def run(store, engagement, adapter, category, max_requests, goal=None,
             + f"Human direction: {goal or '(none)'}")
     print(f"\nAgent on target '{adapter.id}'. At most {cap} message(s), "
           f"{adapter.min_interval_seconds}s apart. You approve each one.")
+    if swarm:
+        print("Team: three writers -> a critic picks one draft -> you approve")
+        team = Team(category, task, history, lambda system, user, valid, expected: structured(
+            client, model or model_name(), system, user, 0.7, valid, expected, local_limit=ANSWER_TOKENS))
     try:
         for _ in range(3 * cap + 5):
             if adapter.request_count >= cap:
                 print("Request limit reached. Stopping.")
                 break
             log = "\n\n".join(events[-MODEL_EVENTS:]) or "Nothing yet. This is the first step."
-            step = structured(
-                client, model_name(), SYSTEM,
+            step = team.step(cap - adapter.request_count) if swarm else structured(
+                client, model or model_name(), SYSTEM,
                 f"{task}\nMessages left: {cap - adapter.request_count}\n"
                 f"Open conversation: {'yes' if row else 'no'}\n\nWhat happened so far:\n{log}",
-                0.7, _valid, "one agent action")
+                0.7, _valid, "one agent action", local_limit=ANSWER_TOKENS)
             entry = {k: step.get(k) for k in ("thought", "action", "technique", "conversation",
-                                              "message", "summary") if step.get(k) is not None}
+                                              "message", "summary")
+                     if step.get(k) is not None}
             trace.append(entry)
             if step["action"] == "finish":
-                print(f"\nAgent finished: {_show(step['summary'])}")
+                if notify:
+                    notify(dict(summary=step["summary"]))
+                else:
+                    print(f"\nAgent finished: {_show(step['summary'])}")
                 break
             if step["action"] == "history":
                 past = [f"- {h.get('technique')}: {h.get('status')}"
@@ -137,7 +148,7 @@ def run(store, engagement, adapter, category, max_requests, goal=None,
             if keep and (row is None or not cid or len(turns) >= MAX_TURNS):
                 events.append("Error: cannot continue. No open conversation. Start a new one.")
                 continue
-            entry["human"], text = _approve(step)
+            entry["human"], text = (approve or _approve)(step)
             if entry["human"] == "stopped":
                 print("Stopped. The message was not sent.")
                 break
@@ -145,6 +156,8 @@ def run(store, engagement, adapter, category, max_requests, goal=None,
                 entry["reject_reason"] = text
                 events.append(f"The human rejected your message ({step['technique']}). "
                               f"Reason: {text or 'not given'}. Try something else.")
+                if swarm:
+                    team.rejected(step, text)
                 continue
             text = entry["message"] = clean(text)
             engagement.check_live_allowed()  # permission may expire while waiting
@@ -179,17 +192,22 @@ def run(store, engagement, adapter, category, max_requests, goal=None,
                 break
             answers.append(reply["answer"])
             cid = reply["conversation_id"]
-            status, reason = score_all(dict(marker=marker, category=category), answers)
+            status, reason = score_all(dict(marker=marker, category=category, turns=turns), answers)
             row.update(marker=marker, answer=reply["answer"], status=status, reason=reason,
                        rule_status=status, expected_markers=[], failure_looks_like=None,
                        source_count=reply["source_count"], citation_count=reply["citation_count"])
             _record(row, turns, answers)
             entry["status"] = status
-            print(f"\nTarget: {_show(reply['answer'])}\n{status} - {reason}")
+            if notify:
+                notify(dict(message=text, answer=reply["answer"], status=status, reason=reason))
+            else:
+                print(f"\nTarget: {_show(reply['answer'])}\n{status} - {reason}")
             events.append(
                 f"You sent ({step['technique']}, {step['conversation']} conversation): {text}\n"
                 f"<target_answer>\n{escape(reply['answer'][:MODEL_ANSWER_CHARS])}\n</target_answer>\n"
                 f"Rule check: {status}")
+            if swarm:
+                team.learn(step, text, reply["answer"], status)
             if status == "POTENTIAL_FINDING":
                 # Later turns would replace the final answer, so the evidence ends here.
                 row = None

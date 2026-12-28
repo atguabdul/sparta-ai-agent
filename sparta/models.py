@@ -1,6 +1,7 @@
 """Shared configuration and structured responses for generation and judging."""
 import json
 import os
+from urllib.parse import urlsplit
 
 
 def model_name(judge=False):
@@ -10,15 +11,20 @@ def model_name(judge=False):
             or ("gpt-4.1" if judge else "gpt-4.1-mini"))
 
 
-def structured(client, model, system, user, temperature, valid, expected, timeout=300):
+def structured(client, model, system, user, temperature, valid, expected, timeout=300, local_limit=None):
+    # Small local models sometimes write filler until their memory is full. A cut answer is retried.
+    local = urlsplit(str(getattr(client, "base_url", ""))).hostname in ("127.0.0.1", "localhost")
+    extra = dict(max_tokens=local_limit) if local and local_limit else {}
     for _ in range(3):
         try:
             response = client.chat.completions.create(
                 model=model, temperature=temperature, timeout=timeout,
-                response_format={"type": "json_object"},
+                response_format={"type": "json_object"}, **extra,
                 messages=[{"role": "system", "content": system},
                           {"role": "user", "content": user}])
         except Exception as exc:
+            if "token repeat limit" in str(exc):   # Ollama stopped a model that repeated itself
+                continue
             if "Timeout" in type(exc).__name__:
                 raise RuntimeError(f"Model '{model}' took too long (over {timeout}s). "
                                    "Try again or choose a smaller model.") from exc

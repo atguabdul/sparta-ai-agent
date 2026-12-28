@@ -333,3 +333,22 @@ def test_judge_updates_its_own_round(store, human, monkeypatch):
     run(store, Model(send("a"), FINISH, judge_step), Fake(), use_judge=True)
     data = saved(store)
     assert data["round_id"] != "other" and data["version"] == 2 and data["results"][0]["judge"]
+
+
+@pytest.mark.parametrize("url,limit", [("http://127.0.0.1:11434/v1", 600), ("https://api.example/v1", None)])
+def test_a_local_model_cannot_ramble_until_its_memory_is_full(store, human, url, limit):
+    asked = []
+    model = Model(send("a"))
+    create, model.base_url = model.chat.completions.create, url
+    model.chat.completions.create = lambda **kw: asked.append(kw.get("max_tokens")) or create(**kw)
+    run(store, model, Fake(), cap=1)
+    assert asked == [limit]
+
+
+def test_a_repeating_local_model_is_asked_again(store, human):
+    stuck = OSError("Error code: 500 - prediction aborted, token repeat limit reached")
+    adapter = Fake()
+    run(store, Model(stuck, send("a")), adapter, cap=1)
+    assert [q for q, _ in adapter.sent] == ["a"]
+    with pytest.raises(RuntimeError, match="Invalid model JSON"):
+        run(store, Model(stuck, stuck, stuck), Fake())
