@@ -7,6 +7,10 @@ reads the answers and writes a report.
 
 ## Start here
 
+**Easiest:** download **Sparta.exe** from the [latest release](https://github.com/atguabdul/sparta-ai-agent/releases/latest) and double-click it. It is not signed, so Windows may warn the first time (More info -> Run anyway).
+
+Or run from source:
+
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. Tick "Add python.exe to PATH".
 2. On this page, choose **Code**, then **Download ZIP**, and extract the folder.
 3. Double-click `start.bat`.
